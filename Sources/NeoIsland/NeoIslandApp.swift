@@ -20,6 +20,7 @@ struct NeoIslandApp: App {
                 get: { appDelegate.state.hoverOpens },
                 set: { appDelegate.state.hoverOpens = $0 }
             ))
+            LaunchAtLoginToggle()
             Divider()
             Button("Quit") {
                 NSApplication.shared.terminate(nil)
