@@ -1,6 +1,7 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/OverlayPanelController.swift (panel creation,
-// positioning, panel size, hit-testing geometry, full-screen hiding hookup) — GPL-3.0, see LICENSE.
+// positioning, panel size, paged contentRect, closed-pill hit width,
+// full-screen hiding hookup) — GPL-3.0, see LICENSE.
 
 import AppKit
 import SwiftUI
@@ -152,15 +153,18 @@ final class IslandPanelController: NSObject {
     }
 
     /// Always the maximum (opened) panel size so the window never needs to
-    /// resize.
+    /// resize: wide enough for the widest page, tall enough for the
+    /// tallest. Each page draws a smaller island inside it.
     private func panelSize(on screen: NSScreen) -> CGSize {
         let panelWidth = min(
-            IslandPageLayout.openedWidth(notchWidth: screen.notchSize.width),
+            IslandPageLayout.pagesWidth(notchWidth: screen.notchSize.width),
             openedPanelWidth(for: screen)
         )
+        let header = max(screen.notchSize.height, screen.islandClosedHeight)
+        let content = IslandPageLayout.maxContentHeight(headerHeight: screen.islandClosedHeight)
         return CGSize(
             width: panelWidth + IslandChromeMetrics.openedShadowHorizontalInset * 2,
-            height: screen.notchSize.height + IslandPageLayout.contentHeight + IslandChromeMetrics.openedShadowBottomInset
+            height: header + content + IslandChromeMetrics.openedShadowBottomInset
         )
     }
 
@@ -184,10 +188,17 @@ final class IslandPanelController: NSObject {
             width: max(0, bounds.width - horizontal * 2),
             height: max(0, bounds.height - bottom)
         )
+        // Opened pages are only as tall as their content; clicks below the
+        // visible island go through (and close it like any outside click).
         guard state.notchStatus == .opened, let screen = targetScreen else { return full }
+        let header = screen.islandClosedHeight
+        let content = IslandPageLayout.contentHeight(for: state, headerHeight: header)
         // A little slack below for the rubber-band stretch.
-        let height = min(full.height, screen.islandClosedHeight + IslandPageLayout.contentHeight + 6)
-        let width = min(full.width, IslandPageLayout.openedWidth(notchWidth: screen.notchSize.width))
+        let height = min(full.height, header + content + 6)
+        let width = min(
+            full.width,
+            IslandPageLayout.openedWidth(for: state.page, notchWidth: screen.notchSize.width)
+        )
         return NSRect(x: full.midX - width / 2, y: full.maxY - height, width: width, height: height)
     }
 
@@ -199,8 +210,13 @@ final class IslandPanelController: NSObject {
             return Self.rectContainsIncludingEdges(notchRect.insetBy(dx: -20, dy: -10), point: screenPoint)
         }
         let popBonus: CGFloat = state.notchStatus == .popping ? 18 : 0
+        // The wings grow while an activity (album art + bars) owns them.
+        let wing = V6ClosedPill.macbookWingWidth(
+            activity: state.islandClosedActivity(),
+            height: screen.islandClosedHeight
+        )
         let closedWidth = screen.hasNotch
-            ? screen.notchSize.width + 2 * V6ClosedPill.defaultWingWidth + popBonus
+            ? screen.notchSize.width + 2 * wing + popBonus
             : 360 + popBonus
         let rect = NSRect(
             x: notchRect.midX - closedWidth / 2,

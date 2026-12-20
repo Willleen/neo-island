@@ -1,8 +1,8 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Views/IslandPanelView.swift (springs, notchContent,
 // transitioningSurface, press / pull / tuck helpers, closed pill) — GPL-3.0,
-// see LICENSE. Agent sessions, pages and Clawd are left out; the opened
-// island shows placeholder content.
+// see LICENSE. Agent sessions and Clawd are left out; the opened island
+// shows the widgets / activity pages.
 
 import SwiftUI
 
@@ -12,11 +12,11 @@ struct IslandView: View {
     @State private var keepsOpenedSurfaceMounted = false
     @State private var openedSurfaceMountGeneration: UInt64 = 0
 
-    private var screen: IslandScreenLayout { state.screenLayout }
-    private var usesOpenedVisualState: Bool { state.notchStatus == .opened }
+    var screen: IslandScreenLayout { state.screenLayout }
+    var usesOpenedVisualState: Bool { state.notchStatus == .opened }
     private var shouldRenderOpenedSurface: Bool { usesOpenedVisualState || keepsOpenedSurfaceMounted }
     private var isPopping: Bool { state.notchStatus == .popping }
-    private var closedNotchHeight: CGFloat { screen.closedHeight }
+    var closedNotchHeight: CGFloat { screen.closedHeight }
 
     /// Single animation selection based on the current notch status.
     private var notchTransitionAnimation: Animation {
@@ -50,9 +50,12 @@ struct IslandView: View {
         let layoutWidth = max(0, availableSize.width - (panelShadowHorizontalInset * 2))
         let layoutHeight = max(0, availableSize.height - panelShadowBottomInset)
 
-        let openedWidth = min(layoutWidth, IslandPageLayout.openedWidth(notchWidth: screen.notchWidth))
+        // Each page has its own width and height; the window stays at the
+        // largest and the shape springs between them.
+        let openedWidth = min(layoutWidth, IslandPageLayout.openedWidth(for: state.page, notchWidth: screen.notchWidth))
         let fullOpenedHeight = max(closedNotchHeight, layoutHeight)
-        let openedHeight = min(fullOpenedHeight, closedNotchHeight + IslandPageLayout.contentHeight)
+        let pageContent = IslandPageLayout.contentHeight(for: state, headerHeight: closedNotchHeight)
+        let openedHeight = min(fullOpenedHeight, closedNotchHeight + pageContent)
         let resolvedClosedPill = closedPill
 
         VStack(spacing: 0) {
@@ -145,93 +148,6 @@ struct IslandView: View {
         .animation(notchTransitionAnimation, value: state.notchStatus)
     }
 
-    // MARK: - Press and rubber-band pull
-
-    /// Live pull applied to the island's height, kept inside the window.
-    private var pullHeight: CGFloat {
-        let pull = state.pullOffset
-        guard !isTuckedIntoNotch else { return 0 }
-        if usesOpenedVisualState {
-            return min(pull, IslandChromeMetrics.openedShadowBottomInset - 2)
-        }
-        return max(0, pull)
-    }
-
-    private var pullOffsetX: CGFloat {
-        let limit: CGFloat = usesOpenedVisualState ? IslandChromeMetrics.openedShadowHorizontalInset - 4 : 26
-        return max(-limit, min(limit, state.pullOffsetX))
-    }
-
-    private var pullNarrowing: CGFloat {
-        1 - max(0, pullHeight) / 650
-    }
-
-    /// Opened content dims as the island is pushed back toward the notch.
-    private var openedContentPullOpacity: Double {
-        let pull = min(0, state.pullOffset)
-        return Double(max(0.25, 1 + pull / 90))
-    }
-
-    /// 1 while opened; the closed pill's size relative to the opened
-    /// island while closed.
-    private func openedContentShapeScale(openedWidth: CGFloat, openedHeight: CGFloat, closedWidth: CGFloat) -> CGSize {
-        guard !usesOpenedVisualState, openedWidth > 0, openedHeight > 0 else {
-            return CGSize(width: 1, height: 1)
-        }
-        return CGSize(
-            width: max(0.05, min(1, closedWidth / openedWidth)),
-            height: max(0.05, min(1, closedNotchHeight / openedHeight))
-        )
-    }
-
-    /// Finger on: track it. Let go and still open: wobble back. Let go
-    /// because the pull closed the island: ride the close spring.
-    private var pullAnimation: Animation {
-        if state.isPulling { return IslandMotion.pullTracking }
-        return usesOpenedVisualState ? IslandMotion.pullRelease : IslandMotion.close
-    }
-
-    private var pressScale: CGFloat {
-        guard state.isPressed, !usesOpenedVisualState, !isTuckedIntoNotch else { return 1 }
-        return 1.06
-    }
-
-    /// Pointer is over the closed island's hit area, from the global mouse
-    /// monitor (works while another app is active).
-    private var isClosedHovered: Bool {
-        !usesOpenedVisualState && state.isPointerOverNotch
-    }
-
-    // MARK: - Hidden island
-
-    /// The closed island is pulled into the notch (swiped away).
-    private var isTuckedIntoNotch: Bool {
-        !usesOpenedVisualState && state.isIslandTuckedAway
-    }
-
-    /// Hovering the tucked island peeks it out a little, with a glow.
-    private var isPeekingFromNotch: Bool {
-        isTuckedIntoNotch && isClosedHovered
-    }
-
-    private var tuckedOpacity: Double {
-        IslandMotion.tuckedOpacity(isTucked: isTuckedIntoNotch, isPeeking: isPeekingFromNotch)
-    }
-
-    private var tuckedScaleY: CGFloat {
-        IslandMotion.tuckedScaleY(isTucked: isTuckedIntoNotch, isPeeking: isPeekingFromNotch, isExternal: !screen.hasNotch)
-    }
-
-    private func tuckedScaleX(for pill: V6ClosedPill) -> CGFloat {
-        IslandMotion.tuckedScaleX(
-            isTucked: isTuckedIntoNotch,
-            isPeeking: isPeekingFromNotch,
-            isExternal: !screen.hasNotch,
-            pillWidth: pill.resolvedWidth,
-            physicalNotchWidth: pill.physicalNotchWidth
-        )
-    }
-
     private func syncOpenedSurfaceMount(with status: NotchStatus, immediate: Bool = false) {
         openedSurfaceMountGeneration &+= 1
         let generation = openedSurfaceMountGeneration
@@ -261,7 +177,8 @@ struct IslandView: View {
             height: closedNotchHeight,
             physicalNotchWidth: screen.hasNotch ? screen.notchWidth : 0,
             minWidth: 70,
-            background: .black
+            background: .black,
+            activity: state.islandClosedActivity()
         )
     }
 

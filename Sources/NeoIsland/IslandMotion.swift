@@ -1,6 +1,6 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Views/IslandPanelView.swift (springs and the hidden
-// idle island's tuck / peek math) — GPL-3.0, see LICENSE.
+// idle island's tuck / peek math, page slide) — GPL-3.0, see LICENSE.
 
 import SwiftUI
 
@@ -22,6 +22,9 @@ enum IslandMotion {
     static let pullRelease = Animation.spring(duration: 0.42, bounce: 0.55)
     static let pullTracking = Animation.interactiveSpring(duration: 0.12, extraBounce: 0)
     static let pageHeight = Animation.spring(duration: 0.42, bounce: 0.22)
+    /// Page turns: crisp, with only a hint of settle, so text never swings
+    /// past the island's edge.
+    static let pageSlide = Animation.spring(duration: 0.36, bounce: 0.1)
     static let openedSurfaceUnmountDelay: TimeInterval = 0.45
 
     // MARK: - Hidden island (tucked into the notch)

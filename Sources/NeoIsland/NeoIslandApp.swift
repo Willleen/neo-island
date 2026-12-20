@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         panelController.ensurePanel()
+        state.nowPlaying.start()
         state.performBootAnimation()
     }
 }

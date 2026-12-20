@@ -2,7 +2,8 @@
 // NotchStatus / NotchOpenReason (AppModelTypes.swift), the pointer and pull
 // state of IslandInteractionController (Activities/IslandInteraction.swift)
 // the overlay transitions of OverlayUICoordinator.swift and the full-screen
-// checks of AppModel+Activities.swift — GPL-3.0, see LICENSE.
+// checks, page state and swipe page turns of AppModel+Activities.swift and
+// IslandInteraction.swift — GPL-3.0, see LICENSE.
 
 import CoreGraphics
 import Foundation
@@ -62,6 +63,20 @@ final class IslandState {
     var isManuallyHidden = false
     /// Tucks the closed island away while a full-screen app owns its display.
     let fullscreenHiding: FullscreenHidingController
+    /// What is playing (music card, closed-pill artwork).
+    let nowPlaying: NowPlayingController
+    /// Short-lived indicators that flash on the closed island.
+    let transientActivities = IslandTransientActivityCenter()
+
+    /// Page shown in the opened island.
+    var page: IslandPage = .activity
+    /// Direction of the last page turn: 1 = to the right-hand page,
+    /// -1 = to the left-hand page. Drives the slide direction.
+    var pageMoveDirection = 1
+    /// Page a turn is heading to while it waits one frame for the new
+    /// slide direction to reach the outgoing page (see `moveIslandPage`).
+    @ObservationIgnored
+    var pendingPage: IslandPage?
 
     /// The closed island is tucked into the notch. Never while opened or
     /// popping.
@@ -73,10 +88,12 @@ final class IslandState {
 
     init(
         preferences: IslandPreferences = IslandPreferences(),
-        fullscreenHiding: FullscreenHidingController = FullscreenHidingController()
+        fullscreenHiding: FullscreenHidingController = FullscreenHidingController(),
+        nowPlaying: NowPlayingController = NowPlayingController()
     ) {
         self.preferences = preferences
         self.fullscreenHiding = fullscreenHiding
+        self.nowPlaying = nowPlaying
         fullscreenHiding.onEnterFullscreen = { [weak self] in
             guard let self, self.notchStatus == .opened else { return }
             self.notchClose()
@@ -107,7 +124,7 @@ final class IslandState {
 
     // MARK: - Two-finger swipes
 
-    /// - Opened: swipe up closes.
+    /// - Opened: swipe up closes, left / right turn the page.
     /// - Closed: swipe down opens, swipe right hides the island into the notch.
     /// - Hidden: swipe left springs it back out to the closed pill, swipe
     ///   down opens it.
@@ -115,6 +132,11 @@ final class IslandState {
         switch (notchStatus, direction) {
         case (.opened, .up):
             notchClose()
+        case (.opened, .left):
+            // Fingers move left: the page to the right slides in.
+            moveIslandPage(by: 1)
+        case (.opened, .right):
+            moveIslandPage(by: -1)
         case (.opened, _):
             return
         case (_, .left) where isIslandTuckedAway && !fullscreenHiding.hidesIsland:
@@ -145,6 +167,8 @@ final class IslandState {
     func swipeHasEffect(_ direction: NotchSwipeDirection) -> Bool {
         switch (notchStatus, direction) {
         case (.opened, .up): return true
+        case (.opened, .left): return canMoveIslandPage(by: 1)
+        case (.opened, .right): return canMoveIslandPage(by: -1)
         case (.opened, _): return false
         case (_, .left): return isIslandTuckedAway && !fullscreenHiding.hidesIsland
         case (_, .down): return true
@@ -168,6 +192,7 @@ final class IslandState {
     }
 
     func notchOpen(reason: NotchOpenReason) {
+        if notchStatus != .opened { resetIslandPage() }
         notchOpenReason = reason
         notchStatus = .opened
         onStatusChange?(.opened)

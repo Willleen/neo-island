@@ -35,7 +35,9 @@ ported from [open-island](https://github.com/Willleen/open-island).
 - `Sources/NeoIsland/IslandState.swift` — `@Observable` state: notch status (closed / opened / popping), hover, press and rubber-band pull, open / close / pop transitions.
 - `Sources/NeoIsland/IslandView.swift` — The island: closed pill ⇄ opened card morph with Dynamic Island-style springs, hover glow, press swell, rubber-band pull.
 - `Sources/NeoIsland/ClosedPill.swift` — Closed pill: `44 + notch + 44` on a notched display, a small pill elsewhere.
-- `Sources/NeoIsland/NSScreen+Island.swift` — Notch measurement, target-screen choice, opened island sizes.
+- `Sources/NeoIsland/NSScreen+Island.swift` — Notch measurement and target-screen choice.
+- `Sources/NeoIsland/Pages/` — Opened island pages (widgets / activity), per-page sizes (`IslandPageLayout`), page slide on two-finger left / right swipes.
+- `Sources/NeoIsland/Activities/` — Live activities: compact closed-pill activity, transient indicators, full-screen hiding, and `NowPlaying/` (media-control stream, MediaRemote, AppleScript fallbacks, music card).
 - `Sources/NeoIsland/IslandPanelController.swift` — Fixed-size, click-through `NSPanel` pinned top-center; re-positions on display changes; hit-test geometry.
 - `Sources/NeoIsland/Panel/` — Panel / hosting view subclasses, global mouse monitors and the press / hover / click-outside handling.
 - `Sources/NeoIsland/Services/` — `LaunchAtLoginService` (`SMAppService.mainApp`) and its menu toggle.
