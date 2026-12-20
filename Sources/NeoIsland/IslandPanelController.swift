@@ -8,9 +8,6 @@ import SwiftUI
 
 @MainActor
 final class IslandPanelController: NSObject {
-    private static let preferredNotchOpenedPanelWidth: CGFloat = 540
-    private static let preferredTopBarOpenedPanelWidth: CGFloat = 520
-
     let state: IslandState
     private(set) var panel: NotchPanel?
     private(set) var notchRect: NSRect = .zero
@@ -156,26 +153,14 @@ final class IslandPanelController: NSObject {
     }
 
     /// Always the maximum (opened) panel size so the window never needs to
-    /// resize: wide enough for the widest page, tall enough for the
-    /// tallest. Each page draws a smaller island inside it.
+    /// resize (see `panelSize(notchSize:closedHeight:visibleWidth:hasNotch:)`).
     private func panelSize(on screen: NSScreen) -> CGSize {
-        let panelWidth = min(
-            IslandPageLayout.pagesWidth(notchWidth: screen.notchSize.width),
-            openedPanelWidth(for: screen)
+        Self.panelSize(
+            notchSize: screen.notchSize,
+            closedHeight: screen.islandClosedHeight,
+            visibleWidth: screen.visibleFrame.width,
+            hasNotch: screen.hasNotch
         )
-        let header = max(screen.notchSize.height, screen.islandClosedHeight)
-        let content = IslandPageLayout.maxContentHeight(headerHeight: screen.islandClosedHeight)
-        return CGSize(
-            width: panelWidth + IslandChromeMetrics.openedShadowHorizontalInset * 2,
-            height: header + content + IslandChromeMetrics.openedShadowBottomInset
-        )
-    }
-
-    private func openedPanelWidth(for screen: NSScreen) -> CGFloat {
-        let preferredWidth = screen.hasNotch
-            ? Self.preferredNotchOpenedPanelWidth
-            : Self.preferredTopBarOpenedPanelWidth
-        return max(360, min(preferredWidth, screen.visibleFrame.width - 32))
     }
 
     // MARK: - Hit testing geometry
@@ -220,21 +205,18 @@ final class IslandPanelController: NSObject {
     /// The closed pill's hit rect in screen coordinates.
     func closedSurfaceRect() -> NSRect? {
         guard let screen = targetScreen else { return nil }
-        let popBonus: CGFloat = state.notchStatus == .popping ? 18 : 0
         // The wings grow while an activity (album art + bars) owns them.
         let wing = V6ClosedPill.macbookWingWidth(
             activity: state.islandClosedActivity(),
             height: screen.islandClosedHeight
         )
-        let closedWidth = screen.hasNotch
-            ? screen.notchSize.width + 2 * wing + popBonus
-            : 360 + popBonus
-        return NSRect(
-            x: notchRect.midX - closedWidth / 2,
-            y: notchRect.minY,
-            width: closedWidth,
-            height: notchRect.height
+        let closedWidth = Self.closedPanelWidth(
+            notchWidth: screen.notchSize.width,
+            isNotchedDisplay: screen.hasNotch,
+            notchStatus: state.notchStatus,
+            wingWidth: wing
         )
+        return Self.closedSurfaceRect(notchRect: notchRect, closedWidth: closedWidth)
     }
 
     func isPointInExpandedArea(_ screenPoint: NSPoint) -> Bool {
@@ -252,12 +234,5 @@ final class IslandPanelController: NSObject {
         let rect = contentRect(in: panel.frame)
         let strip = NSRect(x: rect.minX, y: rect.maxY - 56, width: rect.width, height: 56)
         return Self.rectContainsIncludingEdges(strip, point: screenPoint)
-    }
-
-    nonisolated static func rectContainsIncludingEdges(_ rect: NSRect, point: NSPoint) -> Bool {
-        point.x >= rect.minX
-            && point.x <= rect.maxX
-            && point.y >= rect.minY
-            && point.y <= rect.maxY
     }
 }

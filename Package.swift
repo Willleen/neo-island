@@ -18,5 +18,10 @@ let package = Package(
             name: "NeoIsland",
             path: "Sources/NeoIsland"
         ),
+        .testTarget(
+            name: "NeoIslandTests",
+            dependencies: ["NeoIsland"],
+            path: "Tests/NeoIslandTests"
+        ),
     ]
 )

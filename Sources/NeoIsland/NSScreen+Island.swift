@@ -1,6 +1,6 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
-// Sources/OpenIslandApp/OverlayPanelController.swift (NSScreen notch helpers
-// and resolveTargetScreen) — GPL-3.0, see LICENSE.
+// Sources/OpenIslandApp/OverlayPanelController.swift (NSScreen notch helpers,
+// resolveTargetScreen and computeIslandClosedHeight) — GPL-3.0, see LICENSE.
 
 import AppKit
 
@@ -15,19 +15,31 @@ extension NSScreen {
     static let externalDisplayNotchHeight: CGFloat = 38
 
     var notchSize: CGSize {
-        guard safeAreaInsets.top > 0 else {
+        Self.computeNotchSize(
+            screenWidth: frame.width,
+            safeAreaInsetsTop: safeAreaInsets.top,
+            auxiliaryLeftWidth: auxiliaryTopLeftArea?.width ?? 0,
+            auxiliaryRightWidth: auxiliaryTopRightArea?.width ?? 0
+        )
+    }
+
+    /// Pure helper behind `notchSize` so it can be unit-tested without real
+    /// screen hardware: the notch is whatever the menu bar areas left and
+    /// right of it don't cover.
+    static func computeNotchSize(
+        screenWidth: CGFloat,
+        safeAreaInsetsTop: CGFloat,
+        auxiliaryLeftWidth: CGFloat,
+        auxiliaryRightWidth: CGFloat
+    ) -> CGSize {
+        guard safeAreaInsetsTop > 0 else {
             return CGSize(
-                width: Self.externalDisplayNotchWidth,
-                height: Self.externalDisplayNotchHeight
+                width: externalDisplayNotchWidth,
+                height: externalDisplayNotchHeight
             )
         }
-
-        let notchHeight = safeAreaInsets.top
-        let leftPadding = auxiliaryTopLeftArea?.width ?? 0
-        let rightPadding = auxiliaryTopRightArea?.width ?? 0
-        let notchWidth = frame.width - leftPadding - rightPadding + 4
-
-        return CGSize(width: notchWidth, height: notchHeight)
+        let notchWidth = screenWidth - auxiliaryLeftWidth - auxiliaryRightWidth + 4
+        return CGSize(width: notchWidth, height: safeAreaInsetsTop)
     }
 
     var hasNotch: Bool {
@@ -55,8 +67,20 @@ extension NSScreen {
     /// so it sits flush with the notch bottom edge; elsewhere it matches the
     /// menu bar.
     var islandClosedHeight: CGFloat {
-        if safeAreaInsets.top > 0 {
-            return safeAreaInsets.top
+        NSScreen.computeIslandClosedHeight(
+            safeAreaInsetsTop: safeAreaInsets.top,
+            topStatusBarHeight: topStatusBarHeight
+        )
+    }
+
+    /// Pure helper so the height selection logic can be unit-tested without
+    /// real screen hardware.
+    static func computeIslandClosedHeight(
+        safeAreaInsetsTop: CGFloat,
+        topStatusBarHeight: CGFloat
+    ) -> CGFloat {
+        if safeAreaInsetsTop > 0 {
+            return safeAreaInsetsTop
         }
         return topStatusBarHeight
     }
