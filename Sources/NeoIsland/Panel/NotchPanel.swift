@@ -1,0 +1,167 @@
+// Ported from open-island (https://github.com/Willleen/open-island),
+// Sources/OpenIslandApp/OverlayPanelController.swift (NotchPanel,
+// NotchHostingView, NotchEventMonitors; trackpad-scroll monitors and
+// scroller workarounds left out) — GPL-3.0, see LICENSE.
+
+import AppKit
+import SwiftUI
+
+// MARK: - NotchPanel
+
+final class NotchPanel: NSPanel {
+    weak var notchController: IslandPanelController?
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    /// A hover-opened island is ordered front without becoming key. AppKit
+    /// treats the first click on a non-key window as a "make key" click and
+    /// drops it unless the hit view accepts first mouse. Become key before
+    /// AppKit inspects the click so it is delivered on the first press.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown {
+            if notchController?.panelReceivedMouseDown(event) == true {
+                return
+            }
+            if !isKeyWindow, !ignoresMouseEvents {
+                makeKey()
+            }
+        }
+        super.sendEvent(event)
+    }
+}
+
+// MARK: - NotchHostingView
+
+final class NotchHostingView<Content: View>: NSHostingView<Content> {
+    weak var notchController: IslandPanelController?
+
+    override var isOpaque: Bool {
+        false
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        // With nonactivatingPanel, hover-opened panels aren't key, so a
+        // SwiftUI Button may consume the first click for key acquisition
+        // instead of firing its action.
+        window?.makeKey()
+        super.mouseDown(with: event)
+    }
+
+    required init(rootView: Content) {
+        super.init(rootView: rootView)
+        configureTransparency()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    /// Only the visible island takes clicks; the transparent rest of the
+    /// window lets them through.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let controller = notchController,
+              controller.contentRect(in: bounds).contains(point) else {
+            return nil
+        }
+        return super.hitTest(point) ?? self
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        configureTransparency()
+    }
+
+    private func configureTransparency() {
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.clear.cgColor
+    }
+}
+
+// MARK: - NotchEventMonitors
+
+@MainActor
+final class NotchEventMonitors {
+    private var globalMoveMonitor: Any?
+    private var localMoveMonitor: Any?
+    private var globalClickMonitor: Any?
+    private var localClickMonitor: Any?
+    private var globalDragMonitor: Any?
+    private var localDragMonitor: Any?
+
+    var isActive: Bool { globalMoveMonitor != nil }
+
+    /// Registers throttled mouse-move monitors plus click monitors for both
+    /// event destinations. The click handler receives `isLocalEvent: true`
+    /// from the local monitor (event delivered to this app) and `false` from
+    /// the global monitor (event delivered to another app, observe-only).
+    func start(
+        mouseMoveHandler: @MainActor @escaping @Sendable (NSPoint) -> Void,
+        mouseDownHandler: @MainActor @escaping @Sendable (NSPoint, _ isLocalEvent: Bool) -> Void,
+        dragHandler: @MainActor @escaping @Sendable (NSPoint, _ isMouseUp: Bool) -> Void
+    ) {
+        let throttleInterval: TimeInterval = 0.05
+
+        nonisolated(unsafe) var sharedLastMove: TimeInterval = 0
+
+        globalMoveMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - sharedLastMove >= throttleInterval else { return }
+            sharedLastMove = now
+            let location = NSEvent.mouseLocation
+            Task { @MainActor in mouseMoveHandler(location) }
+        }
+
+        localMoveMonitor = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { event in
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - sharedLastMove >= throttleInterval else { return event }
+            sharedLastMove = now
+            let location = NSEvent.mouseLocation
+            Task { @MainActor in mouseMoveHandler(location) }
+            return event
+        }
+
+        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { _ in
+            let location = NSEvent.mouseLocation
+            Task { @MainActor in mouseDownHandler(location, false) }
+        }
+
+        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+            let location = NSEvent.mouseLocation
+            Task { @MainActor in mouseDownHandler(location, true) }
+            return event
+        }
+
+        // Press-and-drag on the island (rubber-band pull).
+        globalDragMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { event in
+            let isUp = event.type == .leftMouseUp
+            let location = NSEvent.mouseLocation
+            Task { @MainActor in dragHandler(location, isUp) }
+        }
+
+        localDragMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { event in
+            let isUp = event.type == .leftMouseUp
+            let location = NSEvent.mouseLocation
+            Task { @MainActor in dragHandler(location, isUp) }
+            return event
+        }
+    }
+
+    func stop() {
+        for monitor in [globalMoveMonitor, localMoveMonitor, globalClickMonitor,
+                        localClickMonitor, globalDragMonitor, localDragMonitor] {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+        }
+        globalMoveMonitor = nil
+        localMoveMonitor = nil
+        globalClickMonitor = nil
+        localClickMonitor = nil
+        globalDragMonitor = nil
+        localDragMonitor = nil
+    }
+}

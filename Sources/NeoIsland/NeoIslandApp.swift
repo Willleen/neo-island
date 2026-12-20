@@ -7,9 +7,16 @@ struct NeoIslandApp: App {
 
     var body: some Scene {
         MenuBarExtra("Neo Island", systemImage: "capsule.fill") {
-            Button(appDelegate.state.isExpanded ? "Collapse Island" : "Expand Island") {
-                appDelegate.state.toggleExpanded()
+            Button(appDelegate.state.notchStatus == .opened ? "Collapse Island" : "Expand Island") {
+                appDelegate.state.toggleOverlay()
             }
+            Button("Pop Island") {
+                appDelegate.state.notchPop()
+            }
+            Toggle("Open on Hover", isOn: Binding(
+                get: { appDelegate.state.hoverOpens },
+                set: { appDelegate.state.hoverOpens = $0 }
+            ))
             Divider()
             Button("Quit") {
                 NSApplication.shared.terminate(nil)
@@ -22,12 +29,11 @@ struct NeoIslandApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let state = IslandState()
-    private var panelController: IslandPanelController?
+    private lazy var panelController = IslandPanelController(state: state)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        let controller = IslandPanelController(state: state)
-        controller.show()
-        panelController = controller
+        panelController.ensurePanel()
+        state.performBootAnimation()
     }
 }
