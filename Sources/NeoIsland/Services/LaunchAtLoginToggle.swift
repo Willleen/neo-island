@@ -18,6 +18,9 @@ struct LaunchAtLoginToggle: View {
                 }
             }
         ))
+        // Opening an LSUIElement app's menu doesn't activate it, so also
+        // re-read the status each time the menu builds the toggle.
+        .onAppear { service.refresh() }
         .onReceive(NotificationCenter.default.publisher(
             for: NSApplication.didBecomeActiveNotification
         )) { _ in

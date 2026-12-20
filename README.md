@@ -18,9 +18,12 @@ Builds in release mode and assembles an ad-hoc signed `build/NeoIsland.app`
 (bundle id `dev.neoisland.NeoIsland`, `LSUIElement`, macOS 14+). Copy it to
 `/Applications` and open it. Optional environment variables:
 
-- `NEO_ISLAND_SIGN_IDENTITY` — codesign identity (default ad-hoc `-`).
+- `NEO_ISLAND_SIGN_IDENTITY` — codesign identity (default ad-hoc `-`). A
+  real identity also enables the hardened runtime and a secure timestamp.
 - `NEO_ISLAND_UNIVERSAL=true` — build a universal arm64 + x86_64 binary.
-- `NEO_ISLAND_ZIP=true` — also write `build/NeoIsland.zip`.
+- `NEO_ISLAND_ZIP=true` — also write `build/NeoIsland.zip`. The script does
+  not notarize; notarize the zip (e.g. `xcrun notarytool`) before sharing it,
+  or Gatekeeper blocks it on other Macs.
 - `NEO_ISLAND_VERSION` / `NEO_ISLAND_BUILD_NUMBER` — bundle versions.
 
 "Launch at Login" in the menu bar extra registers the app via `SMAppService`;

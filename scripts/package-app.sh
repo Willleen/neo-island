@@ -85,7 +85,13 @@ PLIST
 
 plutil -lint "$bundle_dir/Contents/Info.plist"
 
-codesign --force --sign "$signing_identity" "$bundle_dir"
+# A real identity gets the hardened runtime and a secure timestamp, both
+# required for notarization (as in open-island's package-app.sh).
+codesign_flags=()
+if [[ "$signing_identity" != "-" ]]; then
+    codesign_flags=(--options runtime --timestamp)
+fi
+codesign --force ${codesign_flags[@]+"${codesign_flags[@]}"} --sign "$signing_identity" "$bundle_dir"
 codesign --verify --strict --verbose=2 "$bundle_dir"
 
 if [[ "${NEO_ISLAND_ZIP:-false}" == "true" ]]; then
