@@ -1,8 +1,8 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/AppModel+Activities.swift (islandClosedActivity,
 // showsNowPlayingCard, hasMainActivity, showsMusicHero, resetIslandPage,
-// moveIslandPage) — GPL-3.0, see LICENSE. Agent sessions, the timer,
-// calendar, battery and shelf are left out.
+// moveIslandPage) — GPL-3.0, see LICENSE. Agent sessions, battery and the
+// sessions page are left out.
 
 import Foundation
 
@@ -13,9 +13,13 @@ extension IslandState {
     /// usual idle bars.
     func islandClosedActivity() -> IslandCompactActivity? {
         IslandActivityResolver.closedActivity(
+            timer: countdown.state,
+            timerEnabled: countdown.isEnabled,
+            finishedLabel: TimerStrings.finished,
             nowPlaying: nowPlaying.isEnabled ? nowPlaying.info : nil,
             nowPlayingArtwork: nowPlaying.artwork,
-            transient: transientActivities.current
+            transient: transientActivities.current,
+            upcomingEvent: upcomingEventActivity()
         )
     }
 
@@ -27,24 +31,28 @@ extension IslandState {
 
     // MARK: - Opened island pages
 
-    /// Something for the activity page: music.
+    /// Something for the activity page: music or the Clock timer.
     var hasMainActivity: Bool {
-        showsNowPlayingCard
+        showsNowPlayingCard || showsTimerCard
     }
 
     var showsMusicHero: Bool {
-        showsNowPlayingCard
+        showsNowPlayingCard && !(openedOnTimer && showsTimerCard)
     }
 
     /// Route an opening to the activity the closed island was showing.
     func resetIslandPage() {
         pendingPage = nil
         let kind = islandClosedActivity()?.kind
+        openedOnTimer = kind == .timer && showsTimerCard
         if kind == .calendar || kind == .battery {
             page = .widgets
+        } else if hasMainActivity {
+            page = .activity
+        } else if showsCalendarCard || shelf.isEnabled {
+            page = .widgets
         } else {
-            // Music (or the empty activity page: with no sessions page, the
-            // widgets page has nothing to show yet).
+            // No sessions page here: the empty activity page.
             page = .activity
         }
     }

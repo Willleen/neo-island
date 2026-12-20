@@ -1,8 +1,7 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Views/IslandActivityViews.swift (IslandPageLayout)
 // and Sources/OpenIslandApp/Activities/IslandInteraction.swift (IslandPage)
-// — GPL-3.0, see LICENSE. The sessions page, the timer rows, Clawd's floor
-// and the widget tiles / shelf are left out.
+// — GPL-3.0, see LICENSE. The sessions page and Clawd's floor are left out.
 
 import CoreGraphics
 
@@ -40,8 +39,15 @@ enum IslandPageLayout {
     /// Transport controls get their own centered row under the time bar.
     static let controlsGap: CGFloat = 6
     static let controlsHeight: CGFloat = 30
+    static let slimTimerGap: CGFloat = 8
+    static let slimTimerHeight: CGFloat = 32
 
+    static let bigTimerHeight: CGFloat = 84
     static let emptyHeight: CGFloat = 64
+
+    static let tileHeight: CGFloat = 66
+    static let shelfHeight: CGFloat = 54
+    static let widgetSpacing: CGFloat = 8
 
     /// Frame width of the opened island for a page: the body plus the
     /// shoulders, widened when the notch needs it so the lanes beside it
@@ -63,9 +69,10 @@ enum IslandPageLayout {
     /// it needs.
     static func maxContentHeight(headerHeight: CGFloat) -> CGFloat {
         max(
-            activityHeight(hasMusic: true, showsTimeBar: true, headerHeight: headerHeight),
-            activityHeight(hasMusic: false, showsTimeBar: false, headerHeight: headerHeight),
-            widgetsHeight()
+            activityHeight(hasMusic: true, showsTimeBar: true, hasTimer: true, headerHeight: headerHeight),
+            // Timer first, with the link back to the music below it.
+            slimTimerHeight + activityHeight(hasMusic: false, showsTimeBar: false, hasTimer: true, headerHeight: headerHeight),
+            widgetsHeight(hasTiles: true, hasShelf: true)
         )
     }
 
@@ -79,13 +86,18 @@ enum IslandPageLayout {
         switch state.page {
         case .activity:
             let info = state.showsMusicHero ? state.nowPlaying.info : nil
-            return activityHeight(
+            let musicLinkHeight = !state.showsMusicHero && state.showsNowPlayingCard ? slimTimerHeight : 0
+            return musicLinkHeight + activityHeight(
                 hasMusic: info != nil,
                 showsTimeBar: info.map { Self.showsTimeBar($0) } ?? false,
+                hasTimer: state.showsTimerCard,
                 headerHeight: headerHeight
             )
         case .widgets:
-            return widgetsHeight()
+            return widgetsHeight(
+                hasTiles: state.showsCalendarCard,
+                hasShelf: state.shelf.isEnabled
+            )
         }
     }
 
@@ -94,19 +106,25 @@ enum IslandPageLayout {
     static let remainingLabelWidth: CGFloat = 34
     static let timeBarLabelGap: CGFloat = 8
 
-    static func activityHeight(hasMusic: Bool, showsTimeBar: Bool, headerHeight: CGFloat) -> CGFloat {
+    static func activityHeight(hasMusic: Bool, showsTimeBar: Bool, hasTimer: Bool, headerHeight: CGFloat) -> CGFloat {
         if hasMusic {
             // The art starts inside the header, so only the part below the
             // header counts.
             var height = max(0, heroArtTop + heroArtSize - headerHeight)
             if showsTimeBar { height += timeBarGap + timeBarHeight }
             height += controlsGap + controlsHeight
+            if hasTimer { height += slimTimerGap + slimTimerHeight }
             return height + bottomPadding
         }
-        return topPadding + emptyHeight + bottomPadding
+        return topPadding + (hasTimer ? bigTimerHeight : emptyHeight) + bottomPadding
     }
 
-    static func widgetsHeight() -> CGFloat {
-        topPadding + emptyHeight + bottomPadding
+    static func widgetsHeight(hasTiles: Bool, hasShelf: Bool) -> CGFloat {
+        var parts: [CGFloat] = []
+        if hasTiles { parts.append(tileHeight) }
+        if hasShelf { parts.append(shelfHeight) }
+        if parts.isEmpty { parts.append(emptyHeight) }
+        let spacing = widgetSpacing * CGFloat(parts.count - 1)
+        return topPadding + parts.reduce(0, +) + spacing + bottomPadding
     }
 }

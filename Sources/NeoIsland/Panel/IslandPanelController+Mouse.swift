@@ -1,7 +1,8 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/OverlayPanelController.swift (mouse monitoring,
 // press / drag / rubber band, hover-open, click-outside close, stray-click
-// repair, event reposting; file drag left out) —
+// repair, event reposting; the file-drag detection lives in
+// IslandPanelController+FileDrag.swift) —
 // GPL-3.0, see LICENSE.
 
 import AppKit
@@ -32,6 +33,12 @@ extension IslandPanelController {
     }
 
     private func handleMouseMoved(_ screenLocation: NSPoint) {
+        // Mouse moves only arrive with no button down, so any file drag
+        // that we never saw end (dropped elsewhere) is over.
+        if state.isFileDragActive {
+            state.endFileDrag()
+        }
+
         let inClosedSurfaceArea = isPointInClosedSurfaceArea(screenLocation)
 
         state.fullscreenHiding.updatePointer(
@@ -66,6 +73,7 @@ extension IslandPanelController {
     ///   reposting there would land as a duplicate click).
     private func handleMouseDown(_ screenLocation: NSPoint, isLocalEvent: Bool) {
         let inClosedSurfaceArea = isPointInClosedSurfaceArea(screenLocation)
+        dragPasteboardBaseline = NSPasteboard(name: .drag).changeCount
 
         if state.notchStatus != .opened && inClosedSurfaceArea {
             // Press grows the island; release (or dragging it down past the
@@ -98,7 +106,10 @@ extension IslandPanelController {
     }
 
     private func handleMouseDragged(_ point: NSPoint) {
-        guard let start = pressStart else { return }
+        guard let start = pressStart else {
+            detectFileDrag(at: point)
+            return
+        }
         // The island changed state under the finger.
         guard (state.notchStatus == .opened) == pressWasOpened else {
             pressStart = nil
@@ -121,6 +132,12 @@ extension IslandPanelController {
     }
 
     private func handleMouseUp(_ point: NSPoint) {
+        if state.isFileDragActive {
+            // Let the drop handler run first; it clears the state itself.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                self?.state.endFileDrag()
+            }
+        }
         guard pressStart != nil else { return }
         pressStart = nil
         let isPast = IslandRubberBand.isPastThreshold(pressRawPull, isOpened: pressWasOpened)

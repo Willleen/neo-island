@@ -1,7 +1,7 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Activities/IslandActivity.swift — GPL-3.0, see
-// LICENSE. Agent sessions, the timer, unlock and calendar sources are left
-// out of the resolver; the countdown content case goes with the timer.
+// LICENSE. Agent sessions and the unlock flourish are left out of the
+// resolver.
 
 import AppKit
 import SwiftUI
@@ -26,6 +26,9 @@ struct IslandCompactActivity: Equatable {
     }
 
     enum Content: Equatable {
+        /// Live countdown. The view ticks it itself, so the model does not
+        /// need to publish a change every second.
+        case countdown(CountdownTimerState)
         case text(String)
         /// Animated level bars (music). Flat while paused.
         case equalizer(isPlaying: Bool)
@@ -47,6 +50,9 @@ struct IslandCompactActivity: Equatable {
     /// the pill's width math.
     var trailingWidth: CGFloat {
         switch content {
+        case .countdown(let state):
+            let sample = CountdownTimerState.format(state.remaining(at: .now) >= 3600 ? 3600 : 0)
+            return CGFloat(sample.count) * 7.2 + 2
         case .text(let text):
             return text.reduce(CGFloat(2)) { width, character in
                 width + (character.isASCII ? 7.3 : 11.5)
@@ -69,16 +75,29 @@ enum IslandActivityResolver {
     /// Picks the activity that should own the closed island, or nil to show
     /// the usual idle bars.
     ///
-    /// Priority: short-lived indicators (volume, …) first, then music that
-    /// is playing. Paused music does not take over the closed island, like
-    /// on iPhone.
+    /// Priority: short-lived indicators (volume, …) first, then a timer
+    /// (finished alert, running or paused), then an event starting soon,
+    /// then music that is playing. Paused music does not take over the
+    /// closed island, like on iPhone.
     static func closedActivity(
+        timer: CountdownTimerState? = nil,
+        timerEnabled: Bool = false,
+        finishedLabel: String = TimerStrings.finished,
         nowPlaying: NowPlayingInfo? = nil,
         nowPlayingArtwork: NSImage? = nil,
-        transient: IslandCompactActivity? = nil
+        transient: IslandCompactActivity? = nil,
+        upcomingEvent: IslandCompactActivity? = nil
     ) -> IslandCompactActivity? {
         if let transient {
             return transient
+        }
+
+        if timerEnabled, let timer {
+            return timerActivity(timer, finishedLabel: finishedLabel)
+        }
+
+        if let upcomingEvent {
+            return upcomingEvent
         }
 
         if let nowPlaying, nowPlaying.isPlaying {
@@ -92,6 +111,36 @@ enum IslandActivityResolver {
         }
 
         return nil
+    }
+
+    private static func timerActivity(
+        _ timer: CountdownTimerState,
+        finishedLabel: String
+    ) -> IslandCompactActivity {
+        switch timer.phase {
+        case .running:
+            return IslandCompactActivity(
+                kind: .timer,
+                symbolName: "timer",
+                tint: IslandActivityPalette.timer,
+                content: .countdown(timer)
+            )
+        case .paused:
+            return IslandCompactActivity(
+                kind: .timer,
+                symbolName: "pause.fill",
+                tint: IslandActivityPalette.timer.opacity(0.6),
+                content: .countdown(timer)
+            )
+        case .finished:
+            return IslandCompactActivity(
+                kind: .timer,
+                symbolName: "bell.fill",
+                tint: IslandActivityPalette.timer,
+                content: .text(finishedLabel),
+                isAlerting: true
+            )
+        }
     }
 }
 

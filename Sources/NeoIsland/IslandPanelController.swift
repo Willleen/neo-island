@@ -1,7 +1,7 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/OverlayPanelController.swift (panel creation,
 // positioning, panel size, paged contentRect, closed-pill hit width,
-// full-screen hiding hookup) — GPL-3.0, see LICENSE.
+// full-screen hiding hookup, closedSurfaceRect) — GPL-3.0, see LICENSE.
 
 import AppKit
 import SwiftUI
@@ -26,6 +26,9 @@ final class IslandPanelController: NSObject {
     var pressWasOpened = false
     var pressRawPull: CGFloat = 0
     var lastStrayClickRepair: Date = .distantPast
+    /// Drag pasteboard change count at the last mouse down, so only a new
+    /// drag can open the file drop targets.
+    var dragPasteboardBaseline = NSPasteboard(name: .drag).changeCount
     // Two-finger swipe state (see IslandPanelController+Swipe.swift).
     var swipeTracker = NotchSwipeTracker()
     var swipeStartedOnNotch = true
@@ -190,7 +193,9 @@ final class IslandPanelController: NSObject {
         )
         // Opened pages are only as tall as their content; clicks below the
         // visible island go through (and close it like any outside click).
-        guard state.notchStatus == .opened, let screen = targetScreen else { return full }
+        guard state.notchStatus == .opened,
+              !state.isFileDragActive,
+              let screen = targetScreen else { return full }
         let header = screen.islandClosedHeight
         let content = IslandPageLayout.contentHeight(for: state, headerHeight: header)
         // A little slack below for the rubber-band stretch.
@@ -206,9 +211,15 @@ final class IslandPanelController: NSObject {
         // Hidden over a full-screen app: nothing to click until the menu
         // bar reveals the island again.
         if state.notchStatus == .closed && state.fullscreenHiding.hidesIsland { return false }
-        guard let screen = targetScreen else {
+        guard let rect = closedSurfaceRect() else {
             return Self.rectContainsIncludingEdges(notchRect.insetBy(dx: -20, dy: -10), point: screenPoint)
         }
+        return Self.rectContainsIncludingEdges(rect, point: screenPoint)
+    }
+
+    /// The closed pill's hit rect in screen coordinates.
+    func closedSurfaceRect() -> NSRect? {
+        guard let screen = targetScreen else { return nil }
         let popBonus: CGFloat = state.notchStatus == .popping ? 18 : 0
         // The wings grow while an activity (album art + bars) owns them.
         let wing = V6ClosedPill.macbookWingWidth(
@@ -218,13 +229,12 @@ final class IslandPanelController: NSObject {
         let closedWidth = screen.hasNotch
             ? screen.notchSize.width + 2 * wing + popBonus
             : 360 + popBonus
-        let rect = NSRect(
+        return NSRect(
             x: notchRect.midX - closedWidth / 2,
             y: notchRect.minY,
             width: closedWidth,
             height: notchRect.height
         )
-        return Self.rectContainsIncludingEdges(rect, point: screenPoint)
     }
 
     func isPointInExpandedArea(_ screenPoint: NSPoint) -> Bool {

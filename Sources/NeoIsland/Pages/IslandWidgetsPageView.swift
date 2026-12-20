@@ -1,19 +1,32 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Views/IslandActivityViews.swift
-// (IslandWidgetsPageView, IslandPageEmptyText; the battery / calendar tiles
-// and the file shelf are not ported yet) — GPL-3.0, see LICENSE.
+// (IslandWidgetsPageView, IslandPageEmptyText; the battery tile is not
+// ported) — GPL-3.0, see LICENSE.
 
 import SwiftUI
 
-/// Left page: small widgets. Empty until widgets are ported.
+/// Left page: small widgets (next event) as a tile, and the file shelf as
+/// a strip below it.
 struct IslandWidgetsPageView: View {
     var state: IslandState
     var headerHeight: CGFloat
 
     var body: some View {
-        VStack(spacing: 0) {
-            IslandPageEmptyText(symbol: "square.grid.2x2", text: "No widgets yet")
-                .frame(height: IslandPageLayout.emptyHeight)
+        VStack(spacing: IslandPageLayout.widgetSpacing) {
+            if state.showsCalendarCard {
+                HStack(spacing: IslandPageLayout.widgetSpacing) {
+                    CalendarTile(controller: state.calendar)
+                }
+                .frame(height: IslandPageLayout.tileHeight)
+            }
+            if state.shelf.isEnabled {
+                ShelfStrip(store: state.shelf)
+                    .frame(height: IslandPageLayout.shelfHeight)
+            }
+            if !state.showsCalendarCard && !state.shelf.isEnabled {
+                IslandPageEmptyText(symbol: "square.grid.2x2", text: "Turn on calendar or the file shelf in Settings")
+                    .frame(height: IslandPageLayout.emptyHeight)
+            }
         }
         .padding(.horizontal, IslandPageLayout.sideInset)
         .padding(.top, headerHeight + IslandPageLayout.topPadding)

@@ -55,7 +55,10 @@ struct IslandView: View {
         let openedWidth = min(layoutWidth, IslandPageLayout.openedWidth(for: state.page, notchWidth: screen.notchWidth))
         let fullOpenedHeight = max(closedNotchHeight, layoutHeight)
         let pageContent = IslandPageLayout.contentHeight(for: state, headerHeight: closedNotchHeight)
-        let openedHeight = min(fullOpenedHeight, closedNotchHeight + pageContent)
+        // The file drop targets take the island's full height.
+        let openedHeight = state.isFileDragActive
+            ? fullOpenedHeight
+            : min(fullOpenedHeight, closedNotchHeight + pageContent)
         let resolvedClosedPill = closedPill
 
         VStack(spacing: 0) {

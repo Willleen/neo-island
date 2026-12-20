@@ -67,6 +67,18 @@ final class IslandState {
     let nowPlaying: NowPlayingController
     /// Short-lived indicators that flash on the closed island.
     let transientActivities = IslandTransientActivityCenter()
+    /// Mirrors the Clock app's timer (closed countdown, timer cards).
+    let countdown: CountdownTimerController
+    /// Upcoming events (closed "in N min", widgets tile).
+    let calendar: CalendarActivityController
+    /// Files parked on the widgets page.
+    let shelf: ShelfStore
+    /// Files are being dragged onto the island: the opened island shows
+    /// the AirDrop / shelf drop targets instead of its page.
+    var isFileDragActive = false
+    /// The island was opened from the closed timer, so the activity page
+    /// leads with the timer even while music is loaded.
+    var openedOnTimer = false
 
     /// Page shown in the opened island.
     var page: IslandPage = .activity
@@ -89,11 +101,20 @@ final class IslandState {
     init(
         preferences: IslandPreferences = IslandPreferences(),
         fullscreenHiding: FullscreenHidingController = FullscreenHidingController(),
-        nowPlaying: NowPlayingController = NowPlayingController()
+        nowPlaying: NowPlayingController = NowPlayingController(),
+        countdown: CountdownTimerController = CountdownTimerController(),
+        calendar: CalendarActivityController = CalendarActivityController(),
+        shelf: ShelfStore = ShelfStore()
     ) {
         self.preferences = preferences
         self.fullscreenHiding = fullscreenHiding
         self.nowPlaying = nowPlaying
+        self.countdown = countdown
+        self.calendar = calendar
+        self.shelf = shelf
+        countdown.onFinish = { [weak self] in
+            self?.handleCountdownFinished()
+        }
         fullscreenHiding.onEnterFullscreen = { [weak self] in
             guard let self, self.notchStatus == .opened else { return }
             self.notchClose()

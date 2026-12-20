@@ -45,6 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         panelController.ensurePanel()
         state.nowPlaying.start()
+        state.countdown.start()
+        state.calendar.start()
         state.performBootAnimation()
     }
 }

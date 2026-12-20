@@ -1,7 +1,7 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
-// Sources/OpenIslandApp/Views/ActivitiesSettingsPane.swift (now playing
-// section; the paused-grace stepper is left out until a view uses it) —
-// GPL-3.0, see LICENSE.
+// Sources/OpenIslandApp/Views/ActivitiesSettingsPane.swift (timer, now
+// playing, calendar and file shelf sections; the paused-grace stepper is
+// left out until a view uses it) — GPL-3.0, see LICENSE.
 
 import SwiftUI
 
@@ -13,6 +13,16 @@ struct ActivitiesSettingsSection: View {
     private var nowPlaying: NowPlayingController { state.nowPlaying }
 
     var body: some View {
+        Section("Timer") {
+            Toggle("Show the Clock app timer in the island", isOn: Binding(
+                get: { state.countdown.isEnabled },
+                set: { state.countdown.isEnabled = $0 }
+            ))
+            Text("Mirrors the timer you start in the macOS Clock app: the closed island shows the time left, and the expanded island shows a card while it runs. Pause or cancel it in Clock.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
         Section("Now playing") {
             Toggle("Show what's playing", isOn: Binding(
                 get: { nowPlaying.isEnabled },
@@ -28,6 +38,31 @@ struct ActivitiesSettingsSection: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
+        }
+
+        Section("Calendar") {
+            Toggle("Show upcoming events", isOn: Binding(
+                get: { state.calendar.isEnabled },
+                set: { state.calendar.isEnabled = $0 }
+            ))
+            if state.calendar.isEnabled, state.calendar.access == .denied {
+                Text("Calendar access was denied. Allow Neo Island in System Settings → Privacy & Security → Calendars.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+            Text("The next event appears in the expanded island; one starting within 15 minutes takes over the closed island.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
+        Section("File shelf") {
+            Toggle("Show the file shelf", isOn: Binding(
+                get: { state.shelf.isEnabled },
+                set: { state.shelf.isEnabled = $0 }
+            ))
+            Text("Open the island and drop files on the shelf to park them; drag them out later or send them with AirDrop. Files are not moved or copied.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 

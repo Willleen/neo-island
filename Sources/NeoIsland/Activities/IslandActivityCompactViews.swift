@@ -1,7 +1,7 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Views/IslandActivityViews.swift (closed pill wings,
-// EqualizerBars, IslandActivityPulse; the countdown wing and CountdownText
-// are left out with the timer) — GPL-3.0, see LICENSE.
+// CountdownText, EqualizerBars, IslandActivityPulse) — GPL-3.0, see
+// LICENSE.
 
 import AppKit
 import SwiftUI
@@ -37,6 +37,9 @@ struct IslandActivityTrailingView: View {
     var body: some View {
         IslandActivityPulse(isActive: activity.isAlerting) {
             switch activity.content {
+            case .countdown(let state):
+                CountdownText(state: state, size: 11.5)
+                    .foregroundStyle(activity.tint)
             case .text(let text):
                 Text(text)
                     .font(.system(size: 11.5, weight: .semibold))
@@ -62,6 +65,31 @@ struct IslandActivityTrailingView: View {
                 .animation(.easeOut(duration: 0.12), value: value)
             }
         }
+    }
+}
+
+/// `mm:ss` that ticks by itself while running; static while paused.
+struct CountdownText: View {
+    let state: CountdownTimerState
+    var size: CGFloat = 11.5
+    var weight: Font.Weight = .semibold
+
+    var body: some View {
+        if state.phase == .running {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                label(at: context.date)
+            }
+        } else {
+            label(at: .now)
+        }
+    }
+
+    private func label(at date: Date) -> some View {
+        Text(CountdownTimerState.format(state.remaining(at: date)))
+            .font(.system(size: size, weight: weight, design: .monospaced))
+            .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
     }
 }
 

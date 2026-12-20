@@ -1,7 +1,7 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Views/IslandPanelView.swift (openedSurfaceContent,
-// openedContent, islandPage; header buttons, file drop and the sessions
-// page are left out) — GPL-3.0, see LICENSE.
+// openedContent, islandPage, the file drop overlay; header buttons and the
+// sessions page are left out) — GPL-3.0, see LICENSE.
 
 import SwiftUI
 
@@ -35,6 +35,16 @@ struct IslandOpenedContent: View {
         .frame(maxHeight: height, alignment: .top)
         .clipped()
         .animation(IslandMotion.pageSlide, value: page)
+        // A file drag swaps the page for the AirDrop / shelf targets.
+        .opacity(state.isFileDragActive ? 0 : 1)
+        .overlay(alignment: .top) {
+            if state.isFileDragActive {
+                IslandFileDropView(state: state, sideInset: IslandPageLayout.sideInset)
+                    .padding(.top, headerHeight)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
+            }
+        }
+        .animation(.spring(duration: 0.35, bounce: 0.3), value: state.isFileDragActive)
         .frame(width: width, height: height, alignment: .top)
     }
 
