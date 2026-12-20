@@ -33,6 +33,12 @@ extension IslandPanelController {
 
     private func handleMouseMoved(_ screenLocation: NSPoint) {
         let inClosedSurfaceArea = isPointInClosedSurfaceArea(screenLocation)
+
+        state.fullscreenHiding.updatePointer(
+            screenLocation,
+            keepsRevealed: state.notchStatus == .opened
+        )
+
         let isOverClosedIsland = state.notchStatus == .closed && inClosedSurfaceArea
         if state.isPointerOverNotch != isOverClosedIsland {
             state.isPointerOverNotch = isOverClosedIsland

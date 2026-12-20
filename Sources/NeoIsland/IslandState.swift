@@ -1,7 +1,8 @@
 // Ported from open-island (https://github.com/Willleen/open-island):
 // NotchStatus / NotchOpenReason (AppModelTypes.swift), the pointer and pull
 // state of IslandInteractionController (Activities/IslandInteraction.swift)
-// and the overlay transitions of OverlayUICoordinator.swift — GPL-3.0, see LICENSE.
+// the overlay transitions of OverlayUICoordinator.swift and the full-screen
+// checks of AppModel+Activities.swift — GPL-3.0, see LICENSE.
 
 import CoreGraphics
 import Foundation
@@ -56,11 +57,23 @@ final class IslandState {
     /// Set by a two-finger swipe right on the closed island; a swipe left
     /// on the notch (or a click) brings it back.
     var isManuallyHidden = false
+    /// Tucks the closed island away while a full-screen app owns its display.
+    let fullscreenHiding: FullscreenHidingController
 
     /// The closed island is tucked into the notch. Never while opened or
     /// popping.
     var isIslandTuckedAway: Bool {
-        notchStatus == .closed && isManuallyHidden
+        guard notchStatus == .closed else { return false }
+        if fullscreenHiding.hidesIsland { return true }
+        return isManuallyHidden
+    }
+
+    init(fullscreenHiding: FullscreenHidingController = FullscreenHidingController()) {
+        self.fullscreenHiding = fullscreenHiding
+        fullscreenHiding.onEnterFullscreen = { [weak self] in
+            guard let self, self.notchStatus == .opened else { return }
+            self.notchClose()
+        }
     }
 
     /// Called after every status change so the panel can switch between
@@ -97,7 +110,7 @@ final class IslandState {
             notchClose()
         case (.opened, _):
             return
-        case (_, .left) where isIslandTuckedAway:
+        case (_, .left) where isIslandTuckedAway && !fullscreenHiding.hidesIsland:
             isManuallyHidden = false
         case (_, .down):
             isManuallyHidden = false
@@ -126,7 +139,7 @@ final class IslandState {
         switch (notchStatus, direction) {
         case (.opened, .up): return true
         case (.opened, _): return false
-        case (_, .left): return isIslandTuckedAway
+        case (_, .left): return isIslandTuckedAway && !fullscreenHiding.hidesIsland
         case (_, .down): return true
         case (_, .right): return !isIslandTuckedAway
         case (_, .up): return false

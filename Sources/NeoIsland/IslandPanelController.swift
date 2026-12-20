@@ -1,6 +1,6 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/OverlayPanelController.swift (panel creation,
-// positioning, panel size, hit-testing geometry) — GPL-3.0, see LICENSE.
+// positioning, panel size, hit-testing geometry, full-screen hiding hookup) — GPL-3.0, see LICENSE.
 
 import AppKit
 import SwiftUI
@@ -35,6 +35,9 @@ final class IslandPanelController: NSObject {
         state.onStatusChange = { [weak self] status in
             self?.setInteractive(status == .opened)
         }
+        state.fullscreenHiding.screenProvider = { [weak self] in
+            self?.targetScreen
+        }
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(screenParametersDidChange(_:)),
@@ -51,6 +54,7 @@ final class IslandPanelController: NSObject {
         panel.ignoresMouseEvents = true
         panel.acceptsMouseMovedEvents = false
         startEventMonitoring()
+        state.fullscreenHiding.start()
     }
 
     /// Closed: the window is click-through and the mouse monitors drive
@@ -188,6 +192,9 @@ final class IslandPanelController: NSObject {
     }
 
     func isPointInClosedSurfaceArea(_ screenPoint: NSPoint) -> Bool {
+        // Hidden over a full-screen app: nothing to click until the menu
+        // bar reveals the island again.
+        if state.notchStatus == .closed && state.fullscreenHiding.hidesIsland { return false }
         guard let screen = targetScreen else {
             return Self.rectContainsIncludingEdges(notchRect.insetBy(dx: -20, dy: -10), point: screenPoint)
         }
