@@ -1,7 +1,7 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/OverlayPanelController.swift (mouse monitoring,
 // press / drag / rubber band, hover-open, click-outside close, stray-click
-// repair, event reposting; swipes, file drag and haptics left out) —
+// repair, event reposting; file drag left out) —
 // GPL-3.0, see LICENSE.
 
 import AppKit
@@ -20,6 +20,8 @@ extension IslandPanelController {
             self?.handleMouseMoved(location)
         } mouseDownHandler: { [weak self] location, isLocalEvent in
             self?.handleMouseDown(location, isLocalEvent: isLocalEvent)
+        } scrollHandler: { [weak self] sample, location in
+            self?.handleScroll(sample, at: location)
         } dragHandler: { [weak self] location, isMouseUp in
             if isMouseUp {
                 self?.handleMouseUp(location)
@@ -103,9 +105,13 @@ extension IslandPanelController {
         if !pressMoved, hypot(dx, dy) < 4 { return }
         pressMoved = true
 
+        let wasPast = IslandRubberBand.isPastThreshold(pressRawPull, isOpened: pressWasOpened)
         let pull = IslandRubberBand.pull(forDrag: dy, isOpened: pressWasOpened)
         pressRawPull = pull
         state.setPull(pull, x: IslandRubberBand.offset(dx, dimension: 26))
+        if IslandRubberBand.isPastThreshold(pull, isOpened: pressWasOpened) && !wasPast {
+            performThresholdHaptic()
+        }
     }
 
     private func handleMouseUp(_ point: NSPoint) {
@@ -120,6 +126,7 @@ extension IslandPanelController {
         if pressWasOpened {
             if isPast { state.notchClose() }
         } else if wasTap || isPast {
+            state.isManuallyHidden = false
             state.isPointerOverNotch = false
             state.notchOpen(reason: .click)
         }
@@ -155,7 +162,7 @@ extension IslandPanelController {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.hoverCancelGracePeriod, execute: grace)
     }
 
-    private func cancelHoverOpenImmediately() {
+    func cancelHoverOpenImmediately() {
         hoverCancelGrace?.cancel()
         hoverCancelGrace = nil
         hoverTimer?.cancel()

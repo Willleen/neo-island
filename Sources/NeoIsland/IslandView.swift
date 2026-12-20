@@ -1,27 +1,10 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Views/IslandPanelView.swift (springs, notchContent,
-// transitioningSurface, press / pull helpers, closed pill) — GPL-3.0, see
-// LICENSE. Agent sessions, pages, Clawd and the idle tuck are left out; the
-// opened island shows placeholder content.
+// transitioningSurface, press / pull / tuck helpers, closed pill) — GPL-3.0,
+// see LICENSE. Agent sessions, pages and Clawd are left out; the opened
+// island shows placeholder content.
 
 import SwiftUI
-
-// MARK: - Animations
-
-// Dynamic Island-style springs (duration + bounce): the island overshoots
-// about 10% when it grows and dips slightly inside when it shrinks.
-private let openAnimation = Animation.spring(duration: 0.45, bounce: 0.3)
-/// Collapse is crisper than the open: the whole island pulls up into the
-/// notch with only a small settle, like the iPhone's Dynamic Island.
-private let closeAnimation = Animation.spring(duration: 0.38, bounce: 0.15)
-private let popAnimation = Animation.spring(duration: 0.36, bounce: 0.45)
-private let hoverAnimation = Animation.spring(duration: 0.35, bounce: 0.4)
-private let pressAnimation = Animation.spring(duration: 0.28, bounce: 0.45)
-/// Finger let go of a pull: wobbles back into place.
-private let pullReleaseAnimation = Animation.spring(duration: 0.42, bounce: 0.55)
-private let pullTrackingAnimation = Animation.interactiveSpring(duration: 0.12, extraBounce: 0)
-private let pageHeightAnimation = Animation.spring(duration: 0.42, bounce: 0.22)
-private let openedSurfaceUnmountDelay: TimeInterval = 0.45
 
 struct IslandView: View {
     var state: IslandState
@@ -38,9 +21,9 @@ struct IslandView: View {
     /// Single animation selection based on the current notch status.
     private var notchTransitionAnimation: Animation {
         switch state.notchStatus {
-        case .opened:  return openAnimation
-        case .closed:  return closeAnimation
-        case .popping: return popAnimation
+        case .opened:  return IslandMotion.open
+        case .closed:  return IslandMotion.close
+        case .popping: return IslandMotion.pop
         }
     }
 
@@ -82,7 +65,7 @@ struct IslandView: View {
                 )
 
                 if shouldRenderOpenedSurface {
-                    openedSurfaceContent(width: openedWidth, height: openedHeight)
+                    IslandOpenedContent(state: state, width: openedWidth, height: openedHeight)
                         // Content fades in a beat after the shape starts
                         // growing and fades out while it closes.
                         .opacity(usesOpenedVisualState ? 1 : 0)
@@ -118,10 +101,10 @@ struct IslandView: View {
 
                 resolvedClosedPill
                     .scaleEffect(isPopping ? 1.06 : 1, anchor: .top)
-                    .animation(popAnimation, value: isPopping)
+                    .animation(IslandMotion.pop, value: isPopping)
                     // The pill reappears crisp once the shape has nearly
                     // landed on it, instead of fading in over the notch.
-                    .opacity(usesOpenedVisualState ? 0 : 1)
+                    .opacity(usesOpenedVisualState || isTuckedIntoNotch ? 0 : 1)
                     .animation(
                         usesOpenedVisualState ? .easeOut(duration: 0.12) : .easeOut(duration: 0.16).delay(0.22),
                         value: usesOpenedVisualState
@@ -134,19 +117,29 @@ struct IslandView: View {
                 radius: isClosedHovered ? 9 : 0
             )
         }
-        .animation(pageHeightAnimation, value: openedHeight)
-        .animation(pageHeightAnimation, value: openedWidth)
-        .scaleEffect(usesOpenedVisualState ? 1 : (isClosedHovered ? IslandChromeMetrics.closedHoverScale : 1), anchor: .top)
+        .animation(IslandMotion.pageHeight, value: openedHeight)
+        .animation(IslandMotion.pageHeight, value: openedWidth)
+        // Fully transparent while tucked away: the island window slides
+        // with the desktop during a space swipe, so a black stub "behind"
+        // the notch would show up beside it.
+        .opacity(tuckedOpacity)
+        .animation(
+            IslandMotion.tuckedOpacityAnimation(opacity: tuckedOpacity, isExternal: !screen.hasNotch),
+            value: tuckedOpacity
+        )
+        .scaleEffect(usesOpenedVisualState || isTuckedIntoNotch ? 1 : (isClosedHovered ? IslandChromeMetrics.closedHoverScale : 1), anchor: .top)
         // Press: the island swells a little under the finger.
         .scaleEffect(pressScale, anchor: .top)
-        .animation(pressAnimation, value: pressScale)
+        .animation(IslandMotion.press, value: pressScale)
         // Rubber band: a downward pull narrows it slightly as it stretches,
         // and a sideways drag drags it along a little.
         .scaleEffect(x: pullNarrowing, y: 1, anchor: .top)
         .offset(x: pullOffsetX)
         .animation(pullAnimation, value: state.pullOffset)
-        .animation(state.isPulling ? pullTrackingAnimation : pullReleaseAnimation, value: state.pullOffsetX)
-        .animation(hoverAnimation, value: isClosedHovered)
+        .animation(state.isPulling ? IslandMotion.pullTracking : IslandMotion.pullRelease, value: state.pullOffsetX)
+        .scaleEffect(x: tuckedScaleX(for: resolvedClosedPill), y: tuckedScaleY, anchor: .top)
+        .animation(IslandMotion.tuck(isTucked: isTuckedIntoNotch), value: isTuckedIntoNotch)
+        .animation(IslandMotion.hover, value: isClosedHovered)
         .padding(.horizontal, panelShadowHorizontalInset)
         .padding(.bottom, panelShadowBottomInset)
         .animation(notchTransitionAnimation, value: state.notchStatus)
@@ -157,6 +150,7 @@ struct IslandView: View {
     /// Live pull applied to the island's height, kept inside the window.
     private var pullHeight: CGFloat {
         let pull = state.pullOffset
+        guard !isTuckedIntoNotch else { return 0 }
         if usesOpenedVisualState {
             return min(pull, IslandChromeMetrics.openedShadowBottomInset - 2)
         }
@@ -193,12 +187,12 @@ struct IslandView: View {
     /// Finger on: track it. Let go and still open: wobble back. Let go
     /// because the pull closed the island: ride the close spring.
     private var pullAnimation: Animation {
-        if state.isPulling { return pullTrackingAnimation }
-        return usesOpenedVisualState ? pullReleaseAnimation : closeAnimation
+        if state.isPulling { return IslandMotion.pullTracking }
+        return usesOpenedVisualState ? IslandMotion.pullRelease : IslandMotion.close
     }
 
     private var pressScale: CGFloat {
-        guard state.isPressed, !usesOpenedVisualState else { return 1 }
+        guard state.isPressed, !usesOpenedVisualState, !isTuckedIntoNotch else { return 1 }
         return 1.06
     }
 
@@ -206,6 +200,36 @@ struct IslandView: View {
     /// monitor (works while another app is active).
     private var isClosedHovered: Bool {
         !usesOpenedVisualState && state.isPointerOverNotch
+    }
+
+    // MARK: - Hidden island
+
+    /// The closed island is pulled into the notch (swiped away).
+    private var isTuckedIntoNotch: Bool {
+        !usesOpenedVisualState && state.isIslandTuckedAway
+    }
+
+    /// Hovering the tucked island peeks it out a little, with a glow.
+    private var isPeekingFromNotch: Bool {
+        isTuckedIntoNotch && isClosedHovered
+    }
+
+    private var tuckedOpacity: Double {
+        IslandMotion.tuckedOpacity(isTucked: isTuckedIntoNotch, isPeeking: isPeekingFromNotch)
+    }
+
+    private var tuckedScaleY: CGFloat {
+        IslandMotion.tuckedScaleY(isTucked: isTuckedIntoNotch, isPeeking: isPeekingFromNotch, isExternal: !screen.hasNotch)
+    }
+
+    private func tuckedScaleX(for pill: V6ClosedPill) -> CGFloat {
+        IslandMotion.tuckedScaleX(
+            isTucked: isTuckedIntoNotch,
+            isPeeking: isPeekingFromNotch,
+            isExternal: !screen.hasNotch,
+            pillWidth: pill.resolvedWidth,
+            physicalNotchWidth: pill.physicalNotchWidth
+        )
     }
 
     private func syncOpenedSurfaceMount(with status: NotchStatus, immediate: Bool = false) {
@@ -220,7 +244,7 @@ struct IslandView: View {
                 keepsOpenedSurfaceMounted = false
                 return
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + openedSurfaceUnmountDelay) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + IslandMotion.openedSurfaceUnmountDelay) {
                 guard openedSurfaceMountGeneration == generation,
                       state.notchStatus != .opened else { return }
                 keepsOpenedSurfaceMounted = false
@@ -265,20 +289,5 @@ struct IslandView: View {
             topCornerRadius: usesOpenedVisualState ? NotchShape.openedTopRadius : V6ClosedPillShape.notchShoulderRadius,
             bottomCornerRadius: usesOpenedVisualState ? NotchShape.openedBottomRadius : closedNotchHeight / 2
         )
-    }
-
-    private func openedSurfaceContent(width: CGFloat, height: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(state.title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(V6Palette.paper)
-            Text(state.subtitle)
-                .font(.system(size: 12.5))
-                .foregroundStyle(V6Palette.paper.opacity(0.6))
-            Spacer(minLength: 0)
-        }
-        .padding(.top, closedNotchHeight + 10)
-        .padding(.horizontal, IslandPageLayout.sideInset)
-        .frame(width: width, height: height, alignment: .topLeading)
     }
 }

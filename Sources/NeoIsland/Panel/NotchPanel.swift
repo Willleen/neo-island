@@ -1,7 +1,6 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/OverlayPanelController.swift (NotchPanel,
-// NotchHostingView, NotchEventMonitors; trackpad-scroll monitors and
-// scroller workarounds left out) — GPL-3.0, see LICENSE.
+// NotchHostingView, NotchEventMonitors; scroller workarounds left out) — GPL-3.0, see LICENSE.
 
 import AppKit
 import SwiftUI
@@ -91,6 +90,8 @@ final class NotchEventMonitors {
     private var localMoveMonitor: Any?
     private var globalClickMonitor: Any?
     private var localClickMonitor: Any?
+    private var globalScrollMonitor: Any?
+    private var localScrollMonitor: Any?
     private var globalDragMonitor: Any?
     private var localDragMonitor: Any?
 
@@ -103,6 +104,7 @@ final class NotchEventMonitors {
     func start(
         mouseMoveHandler: @MainActor @escaping @Sendable (NSPoint) -> Void,
         mouseDownHandler: @MainActor @escaping @Sendable (NSPoint, _ isLocalEvent: Bool) -> Void,
+        scrollHandler: @MainActor @escaping @Sendable (NotchScrollSample, NSPoint) -> Void,
         dragHandler: @MainActor @escaping @Sendable (NSPoint, _ isMouseUp: Bool) -> Void
     ) {
         let throttleInterval: TimeInterval = 0.05
@@ -137,6 +139,21 @@ final class NotchEventMonitors {
             return event
         }
 
+        // Trackpad two-finger scrolls (no Accessibility permission needed
+        // for scroll monitors). Mouse wheels and momentum are filtered out.
+        globalScrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { event in
+            guard let sample = NotchScrollSample(event: event) else { return }
+            let location = NSEvent.mouseLocation
+            Task { @MainActor in scrollHandler(sample, location) }
+        }
+
+        localScrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+            guard let sample = NotchScrollSample(event: event) else { return event }
+            let location = NSEvent.mouseLocation
+            Task { @MainActor in scrollHandler(sample, location) }
+            return event
+        }
+
         // Press-and-drag on the island (rubber-band pull).
         globalDragMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { event in
             let isUp = event.type == .leftMouseUp
@@ -154,13 +171,16 @@ final class NotchEventMonitors {
 
     func stop() {
         for monitor in [globalMoveMonitor, localMoveMonitor, globalClickMonitor,
-                        localClickMonitor, globalDragMonitor, localDragMonitor] {
+                        localClickMonitor, globalScrollMonitor, localScrollMonitor,
+                        globalDragMonitor, localDragMonitor] {
             if let monitor { NSEvent.removeMonitor(monitor) }
         }
         globalMoveMonitor = nil
         localMoveMonitor = nil
         globalClickMonitor = nil
         localClickMonitor = nil
+        globalScrollMonitor = nil
+        localScrollMonitor = nil
         globalDragMonitor = nil
         localDragMonitor = nil
     }

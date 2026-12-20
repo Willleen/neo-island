@@ -53,6 +53,15 @@ final class IslandState {
     var hoverOpens = false
     /// How much the island stretches under a drag (0.15 = subtle rubber band).
     var pullStrength: Double = 0.15
+    /// Set by a two-finger swipe right on the closed island; a swipe left
+    /// on the notch (or a click) brings it back.
+    var isManuallyHidden = false
+
+    /// The closed island is tucked into the notch. Never while opened or
+    /// popping.
+    var isIslandTuckedAway: Bool {
+        notchStatus == .closed && isManuallyHidden
+    }
 
     /// Called after every status change so the panel can switch between
     /// click-through (closed) and interactive (opened).
@@ -76,6 +85,54 @@ final class IslandState {
         pullOffsetX = 0
     }
 
+    // MARK: - Two-finger swipes
+
+    /// - Opened: swipe up closes.
+    /// - Closed: swipe down opens, swipe right hides the island into the notch.
+    /// - Hidden: swipe left springs it back out to the closed pill, swipe
+    ///   down opens it.
+    func handleNotchSwipe(_ direction: NotchSwipeDirection) {
+        switch (notchStatus, direction) {
+        case (.opened, .up):
+            notchClose()
+        case (.opened, _):
+            return
+        case (_, .left) where isIslandTuckedAway:
+            isManuallyHidden = false
+        case (_, .down):
+            isManuallyHidden = false
+            notchOpen(reason: .click)
+        case (_, .right):
+            isManuallyHidden = true
+        case (_, .left), (_, .up):
+            return
+        }
+    }
+
+    /// Menu bar Hide / Show: works in any state; hiding an opened island
+    /// closes it straight into the notch.
+    func toggleManualHide() {
+        if isManuallyHidden {
+            isManuallyHidden = false
+        } else {
+            isManuallyHidden = true
+            if notchStatus == .opened { notchClose() }
+        }
+    }
+
+    /// Whether a swipe in `direction` would do anything right now (no
+    /// haptic for swipes that are ignored).
+    func swipeHasEffect(_ direction: NotchSwipeDirection) -> Bool {
+        switch (notchStatus, direction) {
+        case (.opened, .up): return true
+        case (.opened, _): return false
+        case (_, .left): return isIslandTuckedAway
+        case (_, .down): return true
+        case (_, .right): return !isIslandTuckedAway
+        case (_, .up): return false
+        }
+    }
+
     // MARK: - Overlay transitions
 
     /// The window stays at a fixed (opened) size at all times. All visual
@@ -83,6 +140,7 @@ final class IslandState {
     /// to `notchStatus` changes — no AppKit animation, no window resize.
     func toggleOverlay() {
         if notchStatus == .closed {
+            isManuallyHidden = false
             notchOpen(reason: .click)
         } else {
             notchClose()

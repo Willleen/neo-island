@@ -25,6 +25,9 @@ final class IslandPanelController: NSObject {
     var pressWasOpened = false
     var pressRawPull: CGFloat = 0
     var lastStrayClickRepair: Date = .distantPast
+    // Two-finger swipe state (see IslandPanelController+Swipe.swift).
+    var swipeTracker = NotchSwipeTracker()
+    var swipeStartedOnNotch = true
 
     init(state: IslandState) {
         self.state = state
