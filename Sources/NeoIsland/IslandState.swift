@@ -50,10 +50,13 @@ final class IslandState {
     var pullOffsetX: CGFloat = 0
     /// True while the finger drives `pullOffset` directly (no spring).
     var isPulling = false
-    /// Off by default: hovering only highlights the island.
-    var hoverOpens = false
-    /// How much the island stretches under a drag (0.15 = subtle rubber band).
-    var pullStrength: Double = 0.15
+    /// Persisted interaction settings (hover-open, swipes, pull strength).
+    let preferences: IslandPreferences
+    var hoverOpens: Bool {
+        get { preferences.hoverOpens }
+        set { preferences.hoverOpens = newValue }
+    }
+    var pullStrength: Double { preferences.pullStrength }
     /// Set by a two-finger swipe right on the closed island; a swipe left
     /// on the notch (or a click) brings it back.
     var isManuallyHidden = false
@@ -68,7 +71,11 @@ final class IslandState {
         return isManuallyHidden
     }
 
-    init(fullscreenHiding: FullscreenHidingController = FullscreenHidingController()) {
+    init(
+        preferences: IslandPreferences = IslandPreferences(),
+        fullscreenHiding: FullscreenHidingController = FullscreenHidingController()
+    ) {
+        self.preferences = preferences
         self.fullscreenHiding = fullscreenHiding
         fullscreenHiding.onEnterFullscreen = { [weak self] in
             guard let self, self.notchStatus == .opened else { return }

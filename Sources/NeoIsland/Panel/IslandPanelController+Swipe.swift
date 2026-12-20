@@ -9,6 +9,13 @@ extension IslandPanelController {
     /// Two-finger trackpad swipes that start on the notch strip (or, while
     /// opened, anywhere on the island).
     func handleScroll(_ sample: NotchScrollSample, at screenLocation: NSPoint) {
+        guard state.preferences.swipeGesturesEnabled else {
+            if swipeTracker.total != .zero {
+                swipeTracker.reset()
+                if state.isPulling, pressStart == nil { state.endPull() }
+            }
+            return
+        }
         let isOpened = state.notchStatus == .opened
         if sample.phase == .began {
             let onNotch = isPointInClosedSurfaceArea(screenLocation)

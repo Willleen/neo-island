@@ -22,10 +22,16 @@ struct NeoIslandApp: App {
             ))
             LaunchAtLoginToggle()
             Divider()
+            SettingsMenuButton()
+            Divider()
             Button("Quit") {
                 NSApplication.shared.terminate(nil)
             }
             .keyboardShortcut("q")
+        }
+
+        Settings {
+            SettingsView(state: appDelegate.state)
         }
     }
 }
