@@ -83,7 +83,18 @@ enum IslandPageLayout {
     /// Height of the current page's area below the header.
     @MainActor
     static func contentHeight(for state: IslandState, headerHeight: CGFloat) -> CGFloat {
-        switch state.page {
+        let position = state.pagePosition
+        if position == CGFloat(state.page.rawValue) {
+            return contentHeight(for: state, page: state.page, headerHeight: headerHeight)
+        }
+        let widgets = contentHeight(for: state, page: .widgets, headerHeight: headerHeight)
+        let activity = contentHeight(for: state, page: .activity, headerHeight: headerHeight)
+        return widgets + (activity - widgets) * position
+    }
+
+    @MainActor
+    private static func contentHeight(for state: IslandState, page: IslandPage, headerHeight: CGFloat) -> CGFloat {
+        switch page {
         case .activity:
             let info = state.showsMusicHero ? state.nowPlaying.info : nil
             let musicLinkHeight = !state.showsMusicHero && state.showsNowPlayingCard ? slimTimerHeight : 0

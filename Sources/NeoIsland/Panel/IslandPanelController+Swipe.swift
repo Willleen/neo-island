@@ -1,6 +1,6 @@
 // Ported from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/OverlayPanelController.swift (handleScroll,
-// followSwipe; page turns left out) — GPL-3.0, see
+// followSwipe; interactive paging added) — GPL-3.0, see
 // LICENSE.
 
 import AppKit
@@ -9,7 +9,7 @@ extension IslandPanelController {
     /// Two-finger trackpad swipes that start on the notch strip (or, while
     /// opened, anywhere on the island).
     func handleScroll(_ sample: NotchScrollSample, at screenLocation: NSPoint) {
-        guard pressStart == nil, state.preferences.swipeGesturesEnabled else {
+        guard pressStart == nil, !state.isFileDragActive, state.preferences.swipeGesturesEnabled else {
             if swipeTracker.isTracking, pressStart == nil { state.endPull() }
             swipeTracker.reset()
             return
@@ -23,12 +23,19 @@ extension IslandPanelController {
         } else if !swipeTracker.isTracking {
             return
         }
-        let direction = swipeTracker.handle(sample)
+        let direction = swipeTracker.handle(sample, paging: isOpened)
         if swipeTracker.total != .zero {
             state.takeOverBootAnimation()
             cancelHoverOpenImmediately()
         }
-        followSwipe(isOpened: isOpened)
+        if isOpened, swipeTracker.axis == .horizontal {
+            let width = IslandPageLayout.openedWidth(for: state.page, notchWidth: state.screenLayout.notchWidth)
+            let available = panel.map { $0.frame.width - 2 * IslandChromeMetrics.openedShadowHorizontalInset }
+            state.previewPageTurn(travel: swipeTracker.total.width, width: min(width, available ?? width))
+        } else {
+            state.pagePreview = nil
+            followSwipe(isOpened: isOpened)
+        }
 
         guard let direction, state.swipeHasEffect(direction) else { return }
         cancelHoverOpenImmediately()
@@ -40,8 +47,7 @@ extension IslandPanelController {
     /// back toward the notch. Released on gesture end or once it fires.
     private func followSwipe(isOpened: Bool) {
         let total = swipeTracker.total
-        guard !swipeTracker.hasFiredInGesture, total != .zero,
-              abs(total.height) >= abs(total.width) else {
+        guard swipeTracker.axis == .vertical else {
             if state.isPulling { state.endPull() }
             return
         }

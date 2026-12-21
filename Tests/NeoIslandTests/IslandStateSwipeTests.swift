@@ -91,7 +91,7 @@ struct IslandStateSwipeTests {
     }
 
     @Test
-    func openedSwipesTurnPages() async throws {
+    func openedSwipesTurnPages() {
         let state = makeIslandState()
         state.notchOpen(reason: .click)
         // Nothing playing and no widgets: opens on the activity page, the
@@ -100,20 +100,15 @@ struct IslandStateSwipeTests {
         #expect(!state.swipeHasEffect(.left))
         #expect(state.swipeHasEffect(.right))
 
-        // Fingers right → the left-hand page. Reversing direction waits a
-        // couple of frames before switching.
+        // A committed swipe updates the page immediately. The view animates the offset.
         state.handleNotchSwipe(.right)
-        #expect(state.pageMoveDirection == -1)
-        #expect(state.pendingPage == .widgets)
-        try await Task.sleep(for: .milliseconds(150))
         #expect(state.page == .widgets)
-        #expect(state.pendingPage == nil)
+        #expect(state.pagePreview == nil)
         #expect(!state.swipeHasEffect(.right))
 
         state.handleNotchSwipe(.left)
-        try await Task.sleep(for: .milliseconds(150))
         #expect(state.page == .activity)
-        #expect(state.pageMoveDirection == 1)
+        #expect(state.pagePosition == 1)
     }
 
     @Test

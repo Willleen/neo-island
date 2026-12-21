@@ -16,36 +16,52 @@ struct IslandOpenedContent: View {
     private var headerHeight: CGFloat { state.screenLayout.closedHeight }
 
     var body: some View {
-        // Only the current page is laid out, always at the island's
-        // width. A page turn slides the new page in part of the way
-        // while cross-fading, so fast or repeated swipes can never
-        // leave a page stuck half outside the island.
-        let page = state.page
-        let shift = CGFloat(state.pageMoveDirection) * width * 0.3
+        IslandPageStrip(state: state, width: width, position: state.pagePosition)
+            .frame(width: width, alignment: .top)
+            .frame(maxHeight: height, alignment: .top)
+            .clipped()
+            // A file drag swaps the page for the AirDrop / shelf targets.
+            .opacity(state.isFileDragActive ? 0 : 1)
+            .overlay(alignment: .top) {
+                if state.isFileDragActive {
+                    IslandFileDropView(state: state, sideInset: IslandPageLayout.sideInset)
+                        .padding(.top, headerHeight)
+                        .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
+                }
+            }
+            .animation(.spring(duration: 0.35, bounce: 0.3), value: state.isFileDragActive)
+            .frame(width: width, height: height, alignment: .top)
+    }
+}
+
+/// A single animated coordinate keeps the two pages adjacent through
+/// reversals. Only mount a neighbour once it enters the viewport.
+private struct IslandPageStrip: View, Animatable {
+    let state: IslandState
+    let width: CGFloat
+    var position: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { position }
+        set { position = newValue }
+    }
+
+    private var headerHeight: CGFloat { state.screenLayout.closedHeight }
+
+    var body: some View {
         ZStack(alignment: .top) {
-            islandPage(page)
-                .frame(width: width, alignment: .top)
-                .id(page)
-                .transition(.asymmetric(
-                    insertion: .offset(x: shift).combined(with: .opacity),
-                    removal: .offset(x: -shift).combined(with: .opacity)
-                ))
-        }
-        .frame(width: width, alignment: .top)
-        .frame(maxHeight: height, alignment: .top)
-        .clipped()
-        .animation(IslandMotion.pageSlide, value: page)
-        // A file drag swaps the page for the AirDrop / shelf targets.
-        .opacity(state.isFileDragActive ? 0 : 1)
-        .overlay(alignment: .top) {
-            if state.isFileDragActive {
-                IslandFileDropView(state: state, sideInset: IslandPageLayout.sideInset)
-                    .padding(.top, headerHeight)
-                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
+            ForEach(IslandPage.allCases, id: \.self) { page in
+                let offset = CGFloat(page.rawValue) - min(CGFloat(IslandPage.allCases.count - 1), max(0, position))
+                if abs(offset) < 1 {
+                    islandPage(page)
+                        .frame(width: width, alignment: .top)
+                        .offset(x: offset * width)
+                        .transition(.identity)
+                        .allowsHitTesting(page == state.page && state.pagePreview == nil)
+                        .accessibilityHidden(page != state.page)
+                }
             }
         }
-        .animation(.spring(duration: 0.35, bounce: 0.3), value: state.isFileDragActive)
-        .frame(width: width, height: height, alignment: .top)
     }
 
     @ViewBuilder

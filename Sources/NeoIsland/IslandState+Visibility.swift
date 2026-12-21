@@ -16,7 +16,7 @@ extension IslandState {
         idleRevealed = false
         if idle { isPointerOverNotch = false }
         guard idle, notchStatus == .opened, page == .activity,
-              !isFileDragActive, !isPressed, !isPulling else { return }
+              !isFileDragActive, !isPressed, !isPulling, pagePreview == nil else { return }
         notchClose()
     }
 }

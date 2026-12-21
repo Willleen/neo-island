@@ -91,13 +91,10 @@ final class IslandState {
 
     /// Page shown in the opened island.
     var page: IslandPage = .activity
-    /// Direction of the last page turn: 1 = to the right-hand page,
-    /// -1 = to the left-hand page. Drives the slide direction.
-    var pageMoveDirection = 1
-    /// Page a turn is heading to while it waits one frame for the new
-    /// slide direction to reach the outgoing page (see `moveIslandPage`).
-    @ObservationIgnored
-    var pendingPage: IslandPage?
+    /// Fractional page index while the fingers are down. The committed
+    /// page stays put until release.
+    var pagePreview: CGFloat?
+    var pagePosition: CGFloat { pagePreview ?? CGFloat(page.rawValue) }
 
     /// The closed island is tucked into the notch. Never while opened or
     /// popping.
@@ -150,6 +147,7 @@ final class IslandState {
     }
 
     func endPull() {
+        pagePreview = nil
         downwardSwipeSlope = nil
         isPulling = false
         isPressed = false

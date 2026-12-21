@@ -43,7 +43,7 @@ extension IslandState {
 
     /// Route an opening to the activity the closed island was showing.
     func resetIslandPage() {
-        pendingPage = nil
+        pagePreview = nil
         let kind = islandClosedActivity()?.kind
         openedOnTimer = kind == .timer && showsTimerCard
         if kind == .calendar || kind == .battery {
@@ -59,33 +59,18 @@ extension IslandState {
     }
 
     func canMoveIslandPage(by delta: Int) -> Bool {
-        let current = pendingPage ?? page
-        let next = min(IslandPage.allCases.count - 1, max(0, current.rawValue + delta))
-        return next != current.rawValue
+        IslandPage(rawValue: page.rawValue + delta) != nil
     }
 
-    /// SwiftUI animates an outgoing page with the transition it had on its
-    /// last render, so a turn that reverses direction must first re-render
-    /// the current page with the new direction, then change the page a
-    /// couple of frames later. Otherwise the old page flies off the wrong way.
     func moveIslandPage(by delta: Int) {
-        let current = pendingPage ?? page
-        let next = min(IslandPage.allCases.count - 1, max(0, current.rawValue + delta))
-        guard let target = IslandPage(rawValue: next), target != current else { return }
-        let direction = delta > 0 ? 1 : -1
+        guard let target = IslandPage(rawValue: page.rawValue + delta) else { return }
+        pagePreview = nil
+        page = target
+    }
 
-        guard direction != pageMoveDirection || pendingPage != nil else {
-            page = target
-            return
-        }
-        pageMoveDirection = direction
-        pendingPage = target
-        // A plain `async` can run before SwiftUI commits the re-render, so
-        // wait about two frames.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
-            guard let self, let pending = self.pendingPage else { return }
-            self.pendingPage = nil
-            self.page = pending
-        }
+    func previewPageTurn(travel: CGFloat, width: CGFloat) {
+        guard width > 0 else { return }
+        let position = CGFloat(page.rawValue) - travel / width
+        pagePreview = min(CGFloat(IslandPage.allCases.count - 1), max(0, position))
     }
 }

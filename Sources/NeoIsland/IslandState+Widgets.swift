@@ -16,6 +16,7 @@ extension IslandState {
     /// from the app the drag came from) and show the drop targets.
     func beginFileDrag() {
         guard !isFileDragActive else { return }
+        pagePreview = nil
         isFileDragActive = true
         isManuallyHidden = false
         if notchStatus != .opened {
@@ -43,7 +44,7 @@ extension IslandState {
         isFileDragActive = false
         guard !urls.isEmpty else { return }
         shelf.add(urls)
-        pendingPage = nil
+        pagePreview = nil
         page = .widgets
     }
 

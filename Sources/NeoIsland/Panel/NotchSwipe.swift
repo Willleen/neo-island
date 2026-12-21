@@ -28,12 +28,20 @@ struct NotchScrollSample: Equatable, Sendable {
     var phase: Phase
     var deltaX: CGFloat
     var deltaY: CGFloat
+    var timestamp: TimeInterval
 
     /// Builds a sample from an `NSEvent` of type `.scrollWheel`.
     /// Returns nil for mouse wheels (no precise deltas) and momentum events.
     init?(event: NSEvent) {
         guard event.type == .scrollWheel, event.hasPreciseScrollingDeltas else { return nil }
-        guard event.momentumPhase.isEmpty else { return nil }
+        if !event.momentumPhase.isEmpty {
+            // A terminal finger phase may coincide with the first momentum
+            // event. Finish tracking without adding its inertial travel.
+            guard event.phase.contains(.ended) || event.phase.contains(.cancelled) else { return nil }
+            self.init(phase: event.phase.contains(.cancelled) ? .cancelled : .ended,
+                      deltaX: 0, deltaY: 0, timestamp: event.timestamp)
+            return
+        }
         let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
         let phase: Phase
         if event.phase.contains(.began) || event.phase.contains(.mayBegin) {
@@ -47,44 +55,40 @@ struct NotchScrollSample: Equatable, Sendable {
         } else {
             phase = .other
         }
-        self.init(phase: phase, deltaX: event.scrollingDeltaX * sign, deltaY: event.scrollingDeltaY * sign)
+        self.init(phase: phase, deltaX: event.scrollingDeltaX * sign, deltaY: event.scrollingDeltaY * sign,
+                  timestamp: event.timestamp)
     }
 
-    init(phase: Phase, deltaX: CGFloat, deltaY: CGFloat) {
+    init(phase: Phase, deltaX: CGFloat, deltaY: CGFloat, timestamp: TimeInterval = 0) {
+        self.timestamp = timestamp
         self.phase = phase
         self.deltaX = deltaX
         self.deltaY = deltaY
     }
 }
 
-/// Accumulates one two-finger scroll and reports a direction once the
-/// fingers have travelled far enough along one axis. Fires at most once per
-/// gesture.
+/// Preview and release share the same axis. Only hide/reveal commits
+/// during contact, so the opened island's pages can be scrubbed back.
 struct NotchSwipeTracker: Sendable {
+    enum Axis: Sendable { case horizontal, vertical }
+
     static let threshold: CGFloat = 36
-    /// The dominant axis must beat the other by this factor.
     static let dominance: CGFloat = 1.4
+    private static let lockDistance: CGFloat = 8
 
-    private var totalX: CGFloat = 0
-    private var totalY: CGFloat = 0
+    private(set) var total: CGSize = .zero
+    private(set) var axis: Axis?
     private(set) var isTracking = false
-    private var hasFired = false
+    private(set) var hasFiredInGesture = false
+    private var motion = SwipeReleaseMotion()
 
-    mutating func handle(_ sample: NotchScrollSample) -> NotchSwipeDirection? {
+    mutating func handle(_ sample: NotchScrollSample, paging: Bool = false) -> NotchSwipeDirection? {
         switch sample.phase {
         case .began:
             reset()
             isTracking = true
-            totalX = sample.deltaX
-            totalY = sample.deltaY
-        case .changed:
+        case .changed, .ended:
             guard isTracking else { return nil }
-            totalX += sample.deltaX
-            totalY += sample.deltaY
-        case .ended:
-            defer { reset() }
-            guard isTracking, !hasFired else { return nil }
-            return Self.classify(dx: totalX + sample.deltaX, dy: totalY + sample.deltaY)
         case .cancelled:
             reset()
             return nil
@@ -92,36 +96,49 @@ struct NotchSwipeTracker: Sendable {
             return nil
         }
 
-        guard !hasFired, let direction = Self.classify(dx: totalX, dy: totalY) else { return nil }
-        // Let a vertical pull reverse before lift-off. Page turns stay immediate.
-        guard direction == .left || direction == .right else { return nil }
-        hasFired = true
-        return direction
+        let ended = sample.phase == .ended
+        defer { if ended { reset() } }
+        guard !hasFiredInGesture else { return nil }
+        total.width += sample.deltaX
+        total.height += sample.deltaY
+        motion.record(total, at: sample.timestamp)
+        if axis == nil {
+            axis = Self.dominantAxis(dx: total.width, dy: total.height, minimum: Self.lockDistance)
+        }
+        guard let axis else { return nil }
+        let distance = axis == .horizontal ? total.width : total.height
+        let immediate = axis == .horizontal && !paging
+        guard ended || immediate else { return nil }
+
+        if !immediate {
+            let release = motion.release(on: axis)
+            guard !release.reversed,
+                  abs(distance) >= Self.threshold || release.flick else { return nil }
+        } else {
+            guard abs(distance) >= Self.threshold else { return nil }
+        }
+        hasFiredInGesture = true
+        return Self.direction(axis: axis, distance: distance)
     }
 
-    /// Finger travel so far in the current gesture.
-    var total: CGSize {
-        isTracking ? CGSize(width: totalX, height: totalY) : .zero
+    mutating func reset() { self = Self() }
+
+    private static func dominantAxis(dx: CGFloat, dy: CGFloat, minimum: CGFloat) -> Axis? {
+        let ax = abs(dx), ay = abs(dy)
+        if ax >= minimum, ax >= ay * dominance { return .horizontal }
+        if ay >= minimum, ay >= ax * dominance { return .vertical }
+        return nil
     }
 
-    var hasFiredInGesture: Bool { hasFired }
-
-    mutating func reset() {
-        totalX = 0
-        totalY = 0
-        isTracking = false
-        hasFired = false
+    private static func direction(axis: Axis, distance: CGFloat) -> NotchSwipeDirection {
+        switch axis {
+        case .horizontal: return distance > 0 ? .right : .left
+        case .vertical: return distance > 0 ? .down : .up
+        }
     }
 
     static func classify(dx: CGFloat, dy: CGFloat) -> NotchSwipeDirection? {
-        let ax = abs(dx)
-        let ay = abs(dy)
-        if ax >= threshold, ax >= ay * dominance {
-            return dx > 0 ? .right : .left
-        }
-        if ay >= threshold, ay >= ax * dominance {
-            return dy > 0 ? .down : .up
-        }
-        return nil
+        guard let axis = dominantAxis(dx: dx, dy: dy, minimum: threshold) else { return nil }
+        return direction(axis: axis, distance: axis == .horizontal ? dx : dy)
     }
 }

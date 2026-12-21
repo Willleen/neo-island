@@ -128,6 +128,8 @@ struct IslandView: View {
                 radius: isClosedHovered ? 9 : 0
             )
         }
+        .animation(state.pagePreview == nil ? IslandMotion.pageSlide : IslandMotion.pullTracking,
+                   value: state.pagePosition)
         .animation(IslandMotion.pageHeight, value: openedHeight)
         .animation(IslandMotion.pageHeight, value: openedWidth)
         // Only the fade waits for the island to land. A value-scoped
