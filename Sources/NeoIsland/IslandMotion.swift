@@ -21,19 +21,19 @@ enum IslandMotion {
     /// ("twitch"). Instead the whole island — shape, pill and content
     /// together — squeezes a little past its closed size as it lands and
     /// springs back, so nothing can drift apart.
-    static let gestureLandingHold: TimeInterval = 0.16
-    static let gestureLandingSqueezeDuration: TimeInterval = 0.14
-    static let gestureLandingSqueeze: CGFloat = 0.955
-    static let gestureLandingRebound = Spring(duration: 0.42, bounce: 0.45)
+    static let gestureLandingHold: TimeInterval = 0.13
+    static let gestureLandingSqueezeDuration: TimeInterval = 0.10
+    static let gestureLandingSqueeze: CGFloat = 0.978
+    static let gestureLandingRebound = Spring(duration: 0.28, bounce: 0.27)
     /// Coming back out of the notch, from the center, with a strong rebound.
     static let revealFromNotch = Animation.spring(duration: 0.52, bounce: 0.45)
     /// Hide: slow, nearly no bounce, melting into the notch.
     static let tuckAway = Animation.spring(duration: 0.62, bounce: 0.1)
     static let hover = Animation.spring(duration: 0.35, bounce: 0.4)
-    static let press = Animation.spring(duration: 0.28, bounce: 0.45)
+    static let press = Animation.spring(duration: 0.20, bounce: 0.18)
     /// Finger let go of a pull: wobbles back into place.
-    static let pullRelease = Animation.spring(duration: 0.42, bounce: 0.55)
-    static let pullTracking = Animation.interactiveSpring(duration: 0.12, extraBounce: 0)
+    static let pullRelease = Animation.spring(duration: 0.30, bounce: 0.24)
+    static let pullTracking = Animation.interactiveSpring(duration: 0.07, extraBounce: 0)
     static let pageHeight = Animation.spring(duration: 0.42, bounce: 0.22)
     /// Page turns: crisp, with only a hint of settle, so text never swings
     /// past the island's edge.

@@ -107,24 +107,12 @@ final class NotchEventMonitors {
         scrollHandler: @MainActor @escaping @Sendable (NotchScrollSample, NSPoint) -> Void,
         dragHandler: @MainActor @escaping @Sendable (NSPoint, _ isMouseUp: Bool) -> Void
     ) {
-        let throttleInterval: TimeInterval = 0.05
-
-        nonisolated(unsafe) var sharedLastMove: TimeInterval = 0
-
-        globalMoveMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in
-            let now = ProcessInfo.processInfo.systemUptime
-            guard now - sharedLastMove >= throttleInterval else { return }
-            sharedLastMove = now
-            let location = NSEvent.mouseLocation
-            Task { @MainActor in mouseMoveHandler(location) }
+        globalMoveMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
+            self?.schedulePointerUpdate(mouseMoveHandler)
         }
 
-        localMoveMonitor = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { event in
-            let now = ProcessInfo.processInfo.systemUptime
-            guard now - sharedLastMove >= throttleInterval else { return event }
-            sharedLastMove = now
-            let location = NSEvent.mouseLocation
-            Task { @MainActor in mouseMoveHandler(location) }
+        localMoveMonitor = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in
+            self?.schedulePointerUpdate(mouseMoveHandler)
             return event
         }
 
@@ -169,7 +157,24 @@ final class NotchEventMonitors {
         }
     }
 
+    // Sample the latest location at delivery so the last move across an
+    // edge is never lost, even if the pointer stops between updates.
+    private var pendingMove: DispatchWorkItem?
+
+    private func schedulePointerUpdate(_ handler: @MainActor @escaping @Sendable (NSPoint) -> Void) {
+        guard pendingMove == nil else { return }
+        let update = DispatchWorkItem { [weak self] in
+            self?.pendingMove = nil
+            guard self != nil, NSEvent.pressedMouseButtons == 0 else { return }
+            handler(NSEvent.mouseLocation)
+        }
+        pendingMove = update
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 30, execute: update)
+    }
+
     func stop() {
+        pendingMove?.cancel()
+        pendingMove = nil
         for monitor in [globalMoveMonitor, localMoveMonitor, globalClickMonitor,
                         localClickMonitor, globalScrollMonitor, localScrollMonitor,
                         globalDragMonitor, localDragMonitor] {

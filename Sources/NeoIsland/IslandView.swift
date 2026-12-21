@@ -60,6 +60,7 @@ struct IslandView: View {
             ? fullOpenedHeight
             : min(fullOpenedHeight, closedNotchHeight + pageContent)
         let resolvedClosedPill = closedPill
+        let playsLanding = state.playsLanding && !state.isPressed && !isTuckedIntoNotch
 
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
@@ -147,12 +148,12 @@ struct IslandView: View {
         .animation(IslandMotion.tuck(isTucked: isTuckedIntoNotch), value: isTuckedIntoNotch)
         .animation(IslandMotion.hover, value: isClosedHovered)
         .keyframeAnimator(initialValue: CGFloat(1), trigger: state.gestureCloseCount) { island, scale in
-            island.scaleEffect(scale, anchor: .top)
+            island.scaleEffect(playsLanding ? scale : 1, anchor: .top)
         } keyframes: { _ in
             KeyframeTrack {
                 LinearKeyframe(1, duration: IslandMotion.gestureLandingHold)
                 CubicKeyframe(IslandMotion.gestureLandingSqueeze, duration: IslandMotion.gestureLandingSqueezeDuration)
-                SpringKeyframe(1, duration: 0.6, spring: IslandMotion.gestureLandingRebound)
+                SpringKeyframe(1, duration: 0.31, spring: IslandMotion.gestureLandingRebound)
             }
         }
         .padding(.horizontal, panelShadowHorizontalInset)

@@ -1,4 +1,4 @@
-// Copied verbatim from open-island (https://github.com/Willleen/open-island),
+// Adapted from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Activities/IslandInteraction.swift — GPL-3.0, see LICENSE.
 
 import AppKit
@@ -20,6 +20,7 @@ struct NotchScrollSample: Equatable, Sendable {
         case began
         case changed
         case ended
+        case cancelled
         /// Momentum scrolling or a plain mouse wheel; ignored.
         case other
     }
@@ -39,7 +40,9 @@ struct NotchScrollSample: Equatable, Sendable {
             phase = .began
         } else if event.phase.contains(.changed) {
             phase = .changed
-        } else if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+        } else if event.phase.contains(.cancelled) {
+            phase = .cancelled
+        } else if event.phase.contains(.ended) {
             phase = .ended
         } else {
             phase = .other
@@ -64,7 +67,7 @@ struct NotchSwipeTracker: Sendable {
 
     private var totalX: CGFloat = 0
     private var totalY: CGFloat = 0
-    private var isTracking = false
+    private(set) var isTracking = false
     private var hasFired = false
 
     mutating func handle(_ sample: NotchScrollSample) -> NotchSwipeDirection? {
@@ -79,6 +82,10 @@ struct NotchSwipeTracker: Sendable {
             totalX += sample.deltaX
             totalY += sample.deltaY
         case .ended:
+            defer { reset() }
+            guard isTracking, !hasFired else { return nil }
+            return Self.classify(dx: totalX + sample.deltaX, dy: totalY + sample.deltaY)
+        case .cancelled:
             reset()
             return nil
         case .other:
@@ -86,6 +93,8 @@ struct NotchSwipeTracker: Sendable {
         }
 
         guard !hasFired, let direction = Self.classify(dx: totalX, dy: totalY) else { return nil }
+        // Let a vertical pull reverse before lift-off. Page turns stay immediate.
+        guard direction == .left || direction == .right else { return nil }
         hasFired = true
         return direction
     }

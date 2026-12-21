@@ -21,20 +21,22 @@ final class IslandPanelController: NSObject {
     var pressStart: NSPoint?
     var pressMoved = false
     var pressWasOpened = false
-    var pressRawPull: CGFloat = 0
     var lastStrayClickRepair: Date = .distantPast
     /// Drag pasteboard change count at the last mouse down, so only a new
     /// drag can open the file drop targets.
     var dragPasteboardBaseline = NSPasteboard(name: .drag).changeCount
     // Two-finger swipe state (see IslandPanelController+Swipe.swift).
     var swipeTracker = NotchSwipeTracker()
-    var swipeStartedOnNotch = true
 
     init(state: IslandState) {
         self.state = state
         super.init()
         state.onStatusChange = { [weak self] status in
-            self?.setInteractive(status == .opened)
+            guard let self else { return }
+            self.cancelHoverOpenImmediately()
+            self.pressStart = nil
+            self.swipeTracker.reset()
+            self.setInteractive(status == .opened)
         }
         state.fullscreenHiding.screenProvider = { [weak self] in
             self?.targetScreen

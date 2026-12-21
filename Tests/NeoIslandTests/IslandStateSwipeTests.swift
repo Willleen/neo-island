@@ -188,7 +188,7 @@ struct IslandPreferencesTests {
     func pullStrengthScalesTheShownPullAndPersists() {
         let defaults = isolatedDefaults()
         let state = makeIslandState(defaults: defaults)
-        #expect(state.pullStrength == 0.15)
+        #expect(state.pullStrength == 0.55)
         state.preferences.pullStrength = 0.5
         state.setPull(40, x: 10)
         #expect(state.isPulling)

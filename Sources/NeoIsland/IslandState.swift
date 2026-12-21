@@ -37,6 +37,8 @@ final class IslandState {
     /// Bumped each time a finger closes the island (swipe up / header drag
     /// up); the view plays its landing rebound on every change.
     var gestureCloseCount = 0
+    private(set) var playsLanding = false
+    private var bootPending = false
     var screenLayout = IslandScreenLayout()
     var notchOpenReason: NotchOpenReason?
 
@@ -129,11 +131,12 @@ final class IslandState {
     @ObservationIgnored
     var onStatusChange: ((NotchStatus) -> Void)?
 
-    static let hoverOpenDelay: TimeInterval = 0.15
+    static let hoverOpenDelay: TimeInterval = 0.22
 
     // MARK: - Pull
 
     func setPull(_ raw: CGFloat, x rawX: CGFloat = 0) {
+        playsLanding = false
         isPulling = true
         pullOffset = raw * CGFloat(pullStrength)
         pullOffsetX = rawX * CGFloat(pullStrength)
@@ -186,8 +189,7 @@ final class IslandState {
         }
     }
 
-    /// Whether a swipe in `direction` would do anything right now (no
-    /// haptic for swipes that are ignored).
+    /// Whether a swipe in `direction` would do anything right now.
     func swipeHasEffect(_ direction: NotchSwipeDirection) -> Bool {
         switch (notchStatus, direction) {
         case (.opened, .up): return true
@@ -216,6 +218,10 @@ final class IslandState {
     }
 
     func notchOpen(reason: NotchOpenReason) {
+        bootPending = false
+        playsLanding = false
+        endPull()
+        isPointerOverNotch = false
         if notchStatus != .opened { resetIslandPage() }
         notchOpenReason = reason
         notchStatus = .opened
@@ -225,14 +231,18 @@ final class IslandState {
     /// - Parameter byGesture: a swipe up or a drag up on the header closed
     ///   it; the view then plays a landing rebound.
     func notchClose(byGesture: Bool = false) {
-        if byGesture, notchStatus == .opened { gestureCloseCount &+= 1 }
+        bootPending = false
+        endPull()
+        playsLanding = byGesture && notchStatus == .opened
+        if playsLanding { gestureCloseCount &+= 1 }
         notchOpenReason = nil
         notchStatus = .closed
         onStatusChange?(.closed)
     }
 
     func notchPop() {
-        guard notchStatus == .closed else { return }
+        guard notchStatus == .closed, !isPressed, !isPulling, !isIslandTuckedAway else { return }
+        playsLanding = false
         notchStatus = .popping
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             guard self?.notchStatus == .popping else { return }
@@ -240,12 +250,19 @@ final class IslandState {
         }
     }
 
+    func takeOverBootAnimation() {
+        bootPending = false
+        if notchOpenReason == .boot { notchOpenReason = .click }
+    }
+
     func performBootAnimation() {
+        bootPending = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self else { return }
+            guard let self, self.bootPending, self.notchStatus == .closed,
+                  !self.isPressed, !self.isPulling, !self.isIslandTuckedAway else { return }
             self.notchOpen(reason: .boot)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                guard self?.notchOpenReason == .boot else { return }
+                guard self?.notchOpenReason == .boot, self?.isPulling == false else { return }
                 self?.notchClose()
             }
         }

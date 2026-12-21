@@ -53,7 +53,7 @@ extension IslandPanelController {
 
         // Hover only highlights the island unless hover-to-open is on;
         // click / drag down open it.
-        if isOverClosedIsland && state.hoverOpens {
+        if isOverClosedIsland && state.hoverOpens && swipeTracker.total == .zero {
             scheduleHoverOpen()
         } else if state.notchStatus == .closed && !inClosedSurfaceArea {
             cancelHoverOpen()
@@ -73,6 +73,9 @@ extension IslandPanelController {
     ///   reposting there would land as a duplicate click).
     private func handleMouseDown(_ screenLocation: NSPoint, isLocalEvent: Bool) {
         let inClosedSurfaceArea = isPointInClosedSurfaceArea(screenLocation)
+        if inClosedSurfaceArea || isPointInExpandedArea(screenLocation) {
+            state.takeOverBootAnimation()
+        }
         dragPasteboardBaseline = NSPasteboard(name: .drag).changeCount
 
         if state.notchStatus != .opened && inClosedSurfaceArea {
@@ -97,12 +100,12 @@ extension IslandPanelController {
     // MARK: - Press, drag and rubber band
 
     private func beginPress(at point: NSPoint, opened: Bool) {
+        swipeTracker.reset()
+        state.endPull()
         pressStart = point
         pressMoved = false
         pressWasOpened = opened
-        pressRawPull = 0
         state.isPressed = !opened
-        state.isPulling = false
     }
 
     private func handleMouseDragged(_ point: NSPoint) {
@@ -122,13 +125,8 @@ extension IslandPanelController {
         if !pressMoved, hypot(dx, dy) < 4 { return }
         pressMoved = true
 
-        let wasPast = IslandRubberBand.isPastThreshold(pressRawPull, isOpened: pressWasOpened)
         let pull = IslandRubberBand.pull(forDrag: dy, isOpened: pressWasOpened)
-        pressRawPull = pull
         state.setPull(pull, x: IslandRubberBand.offset(dx, dimension: 26))
-        if IslandRubberBand.isPastThreshold(pull, isOpened: pressWasOpened) && !wasPast {
-            performThresholdHaptic()
-        }
     }
 
     private func handleMouseUp(_ point: NSPoint) {
@@ -138,10 +136,10 @@ extension IslandPanelController {
                 self?.state.endFileDrag()
             }
         }
-        guard pressStart != nil else { return }
+        guard let start = pressStart else { return }
         pressStart = nil
-        let isPast = IslandRubberBand.isPastThreshold(pressRawPull, isOpened: pressWasOpened)
-        let wasTap = !pressMoved
+        let isPast = IslandRubberBand.isPastThreshold(start.y - point.y, isOpened: pressWasOpened)
+        let wasTap = !pressMoved && hypot(point.x - start.x, point.y - start.y) < 4
         state.endPull()
 
         guard (state.notchStatus == .opened) == pressWasOpened else { return }
@@ -165,7 +163,9 @@ extension IslandPanelController {
 
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            if self.state.notchStatus == .closed {
+            if self.state.notchStatus == .closed, self.state.hoverOpens,
+               self.pressStart == nil, self.swipeTracker.total == .zero,
+               self.isPointInClosedSurfaceArea(NSEvent.mouseLocation) {
                 self.state.notchOpen(reason: .hover)
             }
             self.hoverTimer = nil

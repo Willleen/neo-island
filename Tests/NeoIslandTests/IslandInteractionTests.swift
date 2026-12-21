@@ -31,7 +31,8 @@ struct NotchSwipeTrackerTests {
         #expect(tracker.handle(NotchScrollSample(phase: .ended, deltaX: 0, deltaY: 0)) == nil)
 
         #expect(tracker.handle(NotchScrollSample(phase: .began, deltaX: 0, deltaY: 20)) == nil)
-        #expect(tracker.handle(NotchScrollSample(phase: .changed, deltaX: 0, deltaY: 20)) == .down)
+        #expect(tracker.handle(NotchScrollSample(phase: .changed, deltaX: 0, deltaY: 20)) == nil)
+        #expect(tracker.handle(NotchScrollSample(phase: .ended, deltaX: 0, deltaY: 0)) == .down)
     }
 
     @Test
@@ -162,8 +163,8 @@ struct IslandRubberBandTests {
 
     @Test
     func closedIslandOpensOnceDraggedFarEnough() {
-        let short = IslandRubberBand.pull(forDrag: 20, isOpened: false)
-        let long = IslandRubberBand.pull(forDrag: 160, isOpened: false)
+        let short: CGFloat = 63
+        let long: CGFloat = 64
         #expect(!IslandRubberBand.isPastThreshold(short, isOpened: false))
         #expect(IslandRubberBand.isPastThreshold(long, isOpened: false))
     }
@@ -172,9 +173,9 @@ struct IslandRubberBandTests {
     func openedIslandFollowsUpwardDragAndCloses() {
         let pull = IslandRubberBand.pull(forDrag: -60, isOpened: true)
         #expect(abs(pull + 48) < 0.001)
-        #expect(IslandRubberBand.isPastThreshold(pull, isOpened: true))
+        #expect(IslandRubberBand.isPastThreshold(-45, isOpened: true))
         #expect(IslandRubberBand.pull(forDrag: -500, isOpened: true) == -IslandRubberBand.maxCollapsePull)
-        #expect(!IslandRubberBand.isPastThreshold(IslandRubberBand.pull(forDrag: -30, isOpened: true), isOpened: true))
+        #expect(!IslandRubberBand.isPastThreshold(-44, isOpened: true))
     }
 
     @Test
@@ -195,7 +196,7 @@ struct IslandRubberBandTests {
         }
         // Dragging an opened island down still rubber-bands (dimension 70).
         #expect(IslandRubberBand.pull(forDrag: 10_000, isOpened: true) < 70)
-        #expect(!IslandRubberBand.isPastThreshold(IslandRubberBand.pull(forDrag: 10_000, isOpened: true), isOpened: true))
+        #expect(!IslandRubberBand.isPastThreshold(10_000, isOpened: true))
     }
 
     @Test

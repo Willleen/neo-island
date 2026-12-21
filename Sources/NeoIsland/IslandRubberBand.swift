@@ -1,4 +1,4 @@
-// Copied verbatim from open-island (https://github.com/Willleen/open-island),
+// Adapted from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Activities/IslandInteraction.swift — GPL-3.0, see LICENSE.
 
 import CoreGraphics
@@ -7,9 +7,9 @@ import CoreGraphics
 /// goes, like iOS overscroll. Never reaches `dimension`.
 enum IslandRubberBand {
     /// Pulling the closed island down this far opens it on release.
-    static let openThreshold: CGFloat = 34
+    static let openThreshold: CGFloat = 64
     /// Pulling the opened island up this far closes it on release.
-    static let closeThreshold: CGFloat = -40
+    static let closeThreshold: CGFloat = -45
     /// How far the opened island can be pushed up toward the notch.
     static let maxCollapsePull: CGFloat = 110
 
@@ -29,8 +29,8 @@ enum IslandRubberBand {
         return offset(distance, dimension: isOpened ? 70 : 60)
     }
 
-    /// Whether a pull is past the point where releasing commits.
-    static func isPastThreshold(_ pull: CGFloat, isOpened: Bool) -> Bool {
-        isOpened ? pull <= closeThreshold : pull >= openThreshold
+    /// Compare screen travel in points, independent of resistance and visual strength.
+    static func isPastThreshold(_ travel: CGFloat, isOpened: Bool) -> Bool {
+        isOpened ? travel <= closeThreshold : travel >= openThreshold
     }
 }

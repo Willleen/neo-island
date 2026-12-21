@@ -17,7 +17,7 @@ final class IslandPreferences {
     static let swipeGesturesDefaultsKey = "interaction.swipeGestures"
     static let pullStrengthDefaultsKey = "interaction.pullStrength"
     static let pullStrengthRange: ClosedRange<Double> = 0...2
-    static let defaultPullStrength: Double = 0.15
+    static let defaultPullStrength: Double = 0.55
 
     /// Off by default: hovering only highlights the island.
     var hoverOpens: Bool {
@@ -36,7 +36,7 @@ final class IslandPreferences {
     }
 
     /// How much the island stretches under a drag or swipe: 0 keeps it
-    /// rigid, 0.15 (the default) is a subtle rubber band, 2 is extra stretchy. Only the
+    /// rigid, 0.55 (the default) is a subtle rubber band, 2 is extra stretchy. Only the
     /// look changes; how far you drag to open or close stays the same.
     var pullStrength: Double {
         didSet {

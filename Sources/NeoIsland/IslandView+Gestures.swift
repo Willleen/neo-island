@@ -54,7 +54,7 @@ extension IslandView {
 
     var pressScale: CGFloat {
         guard state.isPressed, !usesOpenedVisualState, !isTuckedIntoNotch else { return 1 }
-        return 1.06
+        return 1.035
     }
 
     /// Pointer is over the closed island's hit area, from the global mouse
