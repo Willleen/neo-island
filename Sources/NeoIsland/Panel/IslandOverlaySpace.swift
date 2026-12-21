@@ -5,8 +5,12 @@ import AppKit
 /// See also SketchyBar's sticky window technique (FelixKratz/SketchyBar).
 @MainActor
 final class IslandOverlaySpace {
-    // SkyLight pins the panel horizontally. AppKit hides it in Mission Control.
-    static let behavior: NSWindow.CollectionBehavior = [.transient, .fullScreenAuxiliary, .ignoresCycle]
+    // Keep the island visible above Mission Control, outside its window grid.
+    // The overlay Space keeps it pinned during horizontal swipes.
+    static let behavior: NSWindow.CollectionBehavior = [
+        .stationary, .canJoinAllApplications, .fullScreenAuxiliary,
+        .fullScreenDisallowsTiling, .ignoresCycle,
+    ]
     static let fallback = behavior.union(.canJoinAllSpaces)
 
     private typealias Connection = @convention(c) () -> Int32
