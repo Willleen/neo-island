@@ -7,7 +7,9 @@ struct IslandSpacePanelTests {
     @Test
     func onlyFallbackJoinsDesktopSpaces() {
         for behavior in [IslandOverlaySpace.behavior, IslandOverlaySpace.fallback] {
-            #expect(behavior.contains(.stationary))
+            #expect(behavior.contains(.transient))
+            #expect(!behavior.contains(.stationary))
+            #expect(behavior.contains(.ignoresCycle))
             #expect(behavior.contains(.fullScreenAuxiliary))
             #expect(!behavior.contains(.managed))
             #expect(!behavior.contains(.moveToActiveSpace))

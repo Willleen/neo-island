@@ -110,6 +110,8 @@ final class IslandPanelController: NSObject {
         )
 
         panel.isFloatingPanel = true
+        panel.isExcludedFromWindowsMenu = true
+        panel.isRestorable = false
         panel.becomesKeyOnlyIfNeeded = false
         panel.level = .statusBar
         panel.sharingType = .readOnly
