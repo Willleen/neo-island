@@ -147,7 +147,7 @@ extension IslandPanelController {
         guard (state.notchStatus == .opened) == pressWasOpened else { return }
 
         if pressWasOpened {
-            if isPast { state.notchClose() }
+            if isPast { state.notchClose(byGesture: true) }
         } else if wasTap || isPast {
             state.isManuallyHidden = false
             state.isPointerOverNotch = false

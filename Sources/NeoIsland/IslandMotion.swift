@@ -12,6 +12,19 @@ enum IslandMotion {
     /// notch with only a small settle, like the iPhone's Dynamic Island.
     static let close = Animation.spring(duration: 0.38, bounce: 0.15)
     static let pop = Animation.spring(duration: 0.36, bounce: 0.45)
+    /// Landing rebound after a finger closes the island (two-finger swipe
+    /// up, header drag up). neo-island addition, not upstream.
+    ///
+    /// The shape still closes on the crisp `close` spring: a bouncy frame
+    /// spring undershoots *inside* the static closed pill that fades in on
+    /// top, so the black shape and the pill visibly disagree for a frame
+    /// ("twitch"). Instead the whole island — shape, pill and content
+    /// together — squeezes a little past its closed size as it lands and
+    /// springs back, so nothing can drift apart.
+    static let gestureLandingHold: TimeInterval = 0.16
+    static let gestureLandingSqueezeDuration: TimeInterval = 0.14
+    static let gestureLandingSqueeze: CGFloat = 0.955
+    static let gestureLandingRebound = Spring(duration: 0.42, bounce: 0.45)
     /// Coming back out of the notch, from the center, with a strong rebound.
     static let revealFromNotch = Animation.spring(duration: 0.52, bounce: 0.45)
     /// Hide: slow, nearly no bounce, melting into the notch.

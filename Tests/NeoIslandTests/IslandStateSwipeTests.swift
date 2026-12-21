@@ -203,4 +203,21 @@ struct IslandPreferencesTests {
         #expect(state.pullStrength == 2)
         #expect(IslandPreferences(defaults: defaults).pullStrength == 2)
     }
+
+    @Test
+    func onlyFingerClosesPlayTheLandingRebound() {
+        let state = makeIslandState()
+        state.handleNotchSwipe(.down)
+        state.handleNotchSwipe(.up)
+        #expect(state.notchStatus == .closed)
+        #expect(state.gestureCloseCount == 1)
+
+        // Already closed: another finger close changes nothing.
+        state.notchClose(byGesture: true)
+        #expect(state.gestureCloseCount == 1)
+
+        state.notchOpen(reason: .click)
+        state.notchClose()
+        #expect(state.gestureCloseCount == 1)
+    }
 }

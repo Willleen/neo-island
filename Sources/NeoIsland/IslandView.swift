@@ -146,6 +146,15 @@ struct IslandView: View {
         .scaleEffect(x: tuckedScaleX(for: resolvedClosedPill), y: tuckedScaleY, anchor: .top)
         .animation(IslandMotion.tuck(isTucked: isTuckedIntoNotch), value: isTuckedIntoNotch)
         .animation(IslandMotion.hover, value: isClosedHovered)
+        .keyframeAnimator(initialValue: CGFloat(1), trigger: state.gestureCloseCount) { island, scale in
+            island.scaleEffect(scale, anchor: .top)
+        } keyframes: { _ in
+            KeyframeTrack {
+                LinearKeyframe(1, duration: IslandMotion.gestureLandingHold)
+                CubicKeyframe(IslandMotion.gestureLandingSqueeze, duration: IslandMotion.gestureLandingSqueezeDuration)
+                SpringKeyframe(1, duration: 0.6, spring: IslandMotion.gestureLandingRebound)
+            }
+        }
         .padding(.horizontal, panelShadowHorizontalInset)
         .padding(.bottom, panelShadowBottomInset)
         .animation(notchTransitionAnimation, value: state.notchStatus)

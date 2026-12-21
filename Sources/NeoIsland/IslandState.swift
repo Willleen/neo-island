@@ -34,6 +34,9 @@ struct IslandScreenLayout: Equatable {
 @Observable
 final class IslandState {
     var notchStatus: NotchStatus = .closed
+    /// Bumped each time a finger closes the island (swipe up / header drag
+    /// up); the view plays its landing rebound on every change.
+    var gestureCloseCount = 0
     var screenLayout = IslandScreenLayout()
     var notchOpenReason: NotchOpenReason?
 
@@ -152,7 +155,7 @@ final class IslandState {
     func handleNotchSwipe(_ direction: NotchSwipeDirection) {
         switch (notchStatus, direction) {
         case (.opened, .up):
-            notchClose()
+            notchClose(byGesture: true)
         case (.opened, .left):
             // Fingers move left: the page to the right slides in.
             moveIslandPage(by: 1)
@@ -219,7 +222,10 @@ final class IslandState {
         onStatusChange?(.opened)
     }
 
-    func notchClose() {
+    /// - Parameter byGesture: a swipe up or a drag up on the header closed
+    ///   it; the view then plays a landing rebound.
+    func notchClose(byGesture: Bool = false) {
+        if byGesture, notchStatus == .opened { gestureCloseCount &+= 1 }
         notchOpenReason = nil
         notchStatus = .closed
         onStatusChange?(.closed)
