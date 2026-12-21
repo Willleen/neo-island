@@ -23,6 +23,9 @@ struct IslandStateSwipeTests {
     @Test
     func closedSwipeRightHidesAndLeftRevealsOnTheNotch() {
         let state = makeIslandState()
+        state.nowPlaying.applyDebugTrack(.init(
+            source: .system, title: "Playing", isPlaying: true, elapsedSampledAt: .now
+        ))
         #expect(state.swipeHasEffect(.right))
         state.handleNotchSwipe(.right)
         #expect(state.notchStatus == .closed)
@@ -42,6 +45,9 @@ struct IslandStateSwipeTests {
     @Test
     func closedIslandIgnoresLeftAndUp() {
         let state = makeIslandState()
+        state.nowPlaying.applyDebugTrack(.init(
+            source: .system, title: "Playing", isPlaying: true, elapsedSampledAt: .now
+        ))
         #expect(!state.swipeHasEffect(.left))
         #expect(!state.swipeHasEffect(.up))
         state.handleNotchSwipe(.left)
@@ -137,6 +143,9 @@ struct IslandStateSwipeTests {
     func fullscreenTucksAwayAndCannotBeSwipedBack() {
         let fullscreen = FakeFullscreen()
         let state = makeIslandState(fullscreen: fullscreen)
+        state.nowPlaying.applyDebugTrack(.init(
+            source: .system, title: "Playing", isPlaying: true, elapsedSampledAt: .now
+        ))
         state.notchOpen(reason: .click)
 
         // Arriving in a full-screen space closes the opened island.

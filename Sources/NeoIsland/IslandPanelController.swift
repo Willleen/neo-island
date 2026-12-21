@@ -103,9 +103,9 @@ final class IslandPanelController: NSObject {
         panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.acceptsMouseMovedEvents = false
-        // `.stationary` keeps the overlay pinned during "click wallpaper to
-        // reveal desktop", Mission Control and Show Desktop.
-        panel.collectionBehavior = [.fullScreenAuxiliary, .canJoinAllSpaces, .ignoresCycle, .stationary]
+        // Let WindowServer carry the panel with each Space, including
+        // interactive swipes and cancellations. Never animate its frame.
+        panel.collectionBehavior = [.fullScreenAuxiliary, .canJoinAllSpaces, .ignoresCycle, .managed]
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.ignoresMouseEvents = true

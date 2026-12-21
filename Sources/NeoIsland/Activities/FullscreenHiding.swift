@@ -1,4 +1,4 @@
-// Copied verbatim from open-island (https://github.com/Willleen/open-island),
+// Adapted from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Activities/FullscreenHiding.swift (FullscreenHidingController;
 // the SkyLight detector lives in FullscreenSpaceDetector.swift) — GPL-3.0, see LICENSE.
 
@@ -55,9 +55,12 @@ final class FullscreenHidingController {
     @ObservationIgnored
     private var lastProbeAt: ContinuousClock.Instant?
 
+    @ObservationIgnored
+    private var pendingSpaceChange = false
+
     private static let minimumProbeInterval: Duration = .milliseconds(50)
     private static let probeOffsets: [Duration] = [
-        .zero, .milliseconds(50), .milliseconds(150), .milliseconds(250),
+        .milliseconds(250),
         .milliseconds(600), .milliseconds(1_200),
     ]
 
@@ -84,7 +87,7 @@ final class FullscreenHidingController {
         for (center, name) in names {
             let observer = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.refreshSoon()
+                    self?.refreshSoon(spaceChanged: name == NSWorkspace.activeSpaceDidChangeNotification)
                 }
             }
             observers.append(observer)
@@ -102,15 +105,18 @@ final class FullscreenHidingController {
         refreshTask?.cancel()
         refreshTask = nil
         lastProbeAt = nil
+        pendingSpaceChange = false
         isFullscreen = false
         isMenuBarRevealed = false
     }
 
     /// App activation, Space changes, and display changes can report the
     /// same transition. Share the follow-up checks and limit how often they
-    /// query WindowServer, while still probing promptly during a burst.
-    func refreshSoon() {
+    /// query WindowServer. Let Space and activation notifications settle
+    /// before acting on the destination, including cancelled swipes.
+    func refreshSoon(spaceChanged: Bool = false) {
         guard isEnabled else { return }
+        pendingSpaceChange = pendingSpaceChange || spaceChanged
         refreshTask?.cancel()
         let clock = ContinuousClock()
         refreshTask = Task { [weak self] in
@@ -139,14 +145,11 @@ final class FullscreenHidingController {
         guard isEnabled else { return }
         let next = detectFullscreen(screenProvider?() ?? NSScreen.main)
         lastProbeAt = .now
-        if next != isFullscreen {
-            isFullscreen = next
-            if next {
-                onEnterFullscreen?()
-            } else {
-                isMenuBarRevealed = false
-            }
-        }
+        let arrival = next && (!isFullscreen || pendingSpaceChange)
+        pendingSpaceChange = false
+        isFullscreen = next
+        if arrival || !next { isMenuBarRevealed = false }
+        if arrival { onEnterFullscreen?() }
     }
 
     /// Called from the mouse-move monitor.

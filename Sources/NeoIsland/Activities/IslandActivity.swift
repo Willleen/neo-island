@@ -77,13 +77,13 @@ enum IslandActivityResolver {
     ///
     /// Priority: short-lived indicators (volume, …) first, then a timer
     /// (finished alert, running or paused), then an event starting soon,
-    /// then music that is playing. Paused music does not take over the
-    /// closed island, like on iPhone.
+    /// then music that is playing. A paused track stays visible only during its grace period.
     static func closedActivity(
         timer: CountdownTimerState? = nil,
         timerEnabled: Bool = false,
         finishedLabel: String = TimerStrings.finished,
         nowPlaying: NowPlayingInfo? = nil,
+        keepPausedTrack: Bool = false,
         nowPlayingArtwork: NSImage? = nil,
         transient: IslandCompactActivity? = nil,
         upcomingEvent: IslandCompactActivity? = nil
@@ -100,12 +100,12 @@ enum IslandActivityResolver {
             return upcomingEvent
         }
 
-        if let nowPlaying, nowPlaying.isPlaying {
+        if let nowPlaying, nowPlaying.isPlaying || keepPausedTrack {
             return IslandCompactActivity(
                 kind: .nowPlaying,
                 symbolName: "music.note",
                 tint: IslandActivityPalette.music,
-                content: .equalizer(isPlaying: true),
+                content: .equalizer(isPlaying: nowPlaying.isPlaying),
                 artwork: nowPlayingArtwork
             )
         }

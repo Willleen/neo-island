@@ -10,7 +10,7 @@ struct NeoIslandApp: App {
             Button(appDelegate.state.notchStatus == .opened ? "Collapse Island" : "Expand Island") {
                 appDelegate.state.toggleOverlay()
             }
-            Button(appDelegate.state.isManuallyHidden ? "Show Island" : "Hide Island") {
+            Button(appDelegate.state.canRevealIsland ? "Show Island" : "Hide Island") {
                 appDelegate.state.toggleManualHide()
             }
             Button("Pop Island") {

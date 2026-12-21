@@ -17,6 +17,7 @@ extension IslandState {
             timerEnabled: countdown.isEnabled,
             finishedLabel: TimerStrings.finished,
             nowPlaying: nowPlaying.isEnabled ? nowPlaying.info : nil,
+            keepPausedTrack: !nowPlaying.isPausedBeyondGrace,
             nowPlayingArtwork: nowPlaying.artwork,
             transient: transientActivities.current,
             upcomingEvent: upcomingEventActivity()

@@ -1,4 +1,4 @@
-// Copied verbatim from open-island (https://github.com/Willleen/open-island),
+// Adapted from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Activities/NowPlaying.swift (NowPlayingController) — GPL-3.0, see LICENSE.
 
 import AppKit
@@ -25,11 +25,10 @@ final class NowPlayingController {
     private(set) var artwork: NSImage?
     private(set) var backend: Backend = .off
 
-    /// Paused for longer than `pausedGraceMinutes`: the music card shrinks
-    /// to a small row in the opened island.
+    /// Expired tracks no longer keep the closed island visible.
     private(set) var isPausedBeyondGrace = false
 
-    /// How long paused music stays the main card. 0 shrinks it right away.
+    /// Minutes to retain a paused track on the closed island.
     var pausedGraceMinutes: Int {
         didSet {
             guard pausedGraceMinutes != oldValue else { return }
@@ -137,8 +136,8 @@ final class NowPlayingController {
         apply(nil)
     }
 
-    func applyDebugTrack(_ track: NowPlayingInfo?) {
-        apply(track)
+    func applyDebugTrack(_ track: NowPlayingInfo?, at now: Date = .now) {
+        apply(track, at: now)
     }
 
     // MARK: Commands
@@ -212,14 +211,14 @@ final class NowPlayingController {
 
     // MARK: State
 
-    private func apply(_ next: NowPlayingInfo?) {
+    private func apply(_ next: NowPlayingInfo?, at now: Date = .now) {
         let hadInfo = info != nil
         let wasPlaying = info?.isPlaying == true
         if next != info {
             info = next
         }
         updateArtwork(for: next)
-        updatePauseState(isPaused: next != nil && next?.isPlaying != true)
+        updatePauseState(isPaused: next != nil && next?.isPlaying != true, now: now)
         // Playing vs paused switches the opened island's music-only layout.
         if hadInfo != (next != nil) || wasPlaying != (next?.isPlaying == true) {
             onPresenceChange?()

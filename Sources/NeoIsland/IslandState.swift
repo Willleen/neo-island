@@ -66,6 +66,7 @@ final class IslandState {
     /// Set by a two-finger swipe right on the closed island; a swipe left
     /// on the notch (or a click) brings it back.
     var isManuallyHidden = false
+    var idleRevealed = false
     /// Tucks the closed island away while a full-screen app owns its display.
     let fullscreenHiding: FullscreenHidingController
     /// What is playing (music card, closed-pill artwork).
@@ -100,7 +101,7 @@ final class IslandState {
     var isIslandTuckedAway: Bool {
         guard notchStatus == .closed else { return false }
         if fullscreenHiding.hidesIsland { return true }
-        return isManuallyHidden
+        return isManuallyHidden || (isIdle && !idleRevealed)
     }
 
     init(
@@ -121,7 +122,9 @@ final class IslandState {
             self?.handleCountdownFinished()
         }
         fullscreenHiding.onEnterFullscreen = { [weak self] in
-            guard let self, self.notchStatus == .opened else { return }
+            guard let self else { return }
+            self.isPointerOverNotch = false
+            self.idleRevealed = false
             self.notchClose()
         }
     }
@@ -167,11 +170,12 @@ final class IslandState {
         case (.opened, _):
             return
         case (_, .left) where isIslandTuckedAway && !fullscreenHiding.hidesIsland:
-            isManuallyHidden = false
+            revealClosedIsland()
         case (_, .down):
             isManuallyHidden = false
             notchOpen(reason: .click)
         case (_, .right):
+            idleRevealed = false
             isManuallyHidden = true
         case (_, .left), (_, .up):
             return
@@ -181,8 +185,8 @@ final class IslandState {
     /// Menu bar Hide / Show: works in any state; hiding an opened island
     /// closes it straight into the notch.
     func toggleManualHide() {
-        if isManuallyHidden {
-            isManuallyHidden = false
+        if canRevealIsland {
+            revealClosedIsland()
         } else {
             isManuallyHidden = true
             if notchStatus == .opened { notchClose() }
@@ -219,6 +223,7 @@ final class IslandState {
 
     func notchOpen(reason: NotchOpenReason) {
         bootPending = false
+        idleRevealed = false
         playsLanding = false
         endPull()
         isPointerOverNotch = false
@@ -241,7 +246,7 @@ final class IslandState {
     }
 
     func notchPop() {
-        guard notchStatus == .closed, !isPressed, !isPulling, !isIslandTuckedAway else { return }
+        guard notchStatus == .closed, !isPressed, !isPulling, !isManuallyHidden, !fullscreenHiding.hidesIsland else { return }
         playsLanding = false
         notchStatus = .popping
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in

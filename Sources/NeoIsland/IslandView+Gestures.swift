@@ -72,7 +72,7 @@ extension IslandView {
 
     /// Hovering the tucked island peeks it out a little, with a glow.
     var isPeekingFromNotch: Bool {
-        isTuckedIntoNotch && isClosedHovered
+        isTuckedIntoNotch && isClosedHovered && !state.fullscreenHiding.hidesIsland
     }
 
     var tuckedOpacity: Double {

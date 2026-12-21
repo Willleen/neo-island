@@ -39,6 +39,7 @@ struct IslandView: View {
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
         .onAppear { syncOpenedSurfaceMount(with: state.notchStatus, immediate: true) }
+        .onChange(of: state.isIdle) { _, idle in state.activityVisibilityChanged(idle: idle) }
         .onChange(of: state.notchStatus) { _, status in syncOpenedSurfaceMount(with: status) }
     }
 
