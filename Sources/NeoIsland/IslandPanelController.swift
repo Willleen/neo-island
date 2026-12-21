@@ -9,7 +9,7 @@ import SwiftUI
 @MainActor
 final class IslandPanelController: NSObject {
     let state: IslandState
-    private let spacePanels = IslandSpacePanels()
+    private var overlaySpace: IslandOverlaySpace?
     private(set) var panel: NotchPanel?
     private(set) var notchRect: NSRect = .zero
     /// The display the island is on, resolved on every reposition.
@@ -42,12 +42,6 @@ final class IslandPanelController: NSObject {
         state.fullscreenHiding.screenProvider = { [weak self] in
             self?.targetScreen
         }
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self,
-            selector: #selector(activeSpaceChanged(_:)),
-            name: NSWorkspace.activeSpaceDidChangeNotification,
-            object: nil
-        )
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(screenParametersDidChange(_:)),
@@ -57,32 +51,29 @@ final class IslandPanelController: NSObject {
     }
 
     func ensurePanel() {
-        selectActivePanel()
+        let panel = self.panel ?? makePanel()
+        self.panel = panel
+        positionPanel(panel)
+        panel.orderFrontRegardless()
+        if overlaySpace == nil {
+            overlaySpace = IslandOverlaySpace(panel: panel)
+            if overlaySpace == nil {
+                panel.collectionBehavior = IslandOverlaySpace.fallback
+                panel.orderFrontRegardless()
+            }
+        }
+        panel.ignoresMouseEvents = true
+        panel.acceptsMouseMovedEvents = false
         startEventMonitoring()
         state.fullscreenHiding.start()
     }
 
-    @objc private func activeSpaceChanged(_ notification: Notification) {
-        guard panel != nil else { return }
-        selectActivePanel()
-    }
-
-    private func selectActivePanel() {
-        let next = spacePanels.select(create: makePanel)
-        if panel !== next {
-            cancelHoverOpenImmediately()
-            state.isPointerOverNotch = false
-            pressStart = nil
-            swipeTracker.reset()
-            state.endPull()
-        }
-        panel = next
-        positionPanel(next)
-        let interactive = state.notchStatus == .opened
-        next.ignoresMouseEvents = !interactive
-        next.acceptsMouseMovedEvents = interactive
-        // A Space change must never make the island key or raise the old desktop.
-        next.orderFrontRegardless()
+    func removePanel() {
+        panel?.orderOut(nil)
+        overlaySpace = nil
+        panel = nil
+        eventMonitors.stop()
+        state.fullscreenHiding.stop()
     }
 
     /// Closed: the window is click-through and the mouse monitors drive
@@ -102,12 +93,7 @@ final class IslandPanelController: NSObject {
 
     @objc private func screenParametersDidChange(_ notification: Notification) {
         guard let panel else { return }
-        if targetScreen != NSScreen.islandTargetScreen() {
-            spacePanels.reset()
-            selectActivePanel()
-        } else {
-            positionPanel(panel)
-        }
+        positionPanel(panel)
     }
 
     // MARK: - Panel creation
@@ -133,9 +119,7 @@ final class IslandPanelController: NSObject {
         panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.acceptsMouseMovedEvents = false
-        // Let WindowServer carry the panel with each Space, including
-        // interactive swipes and cancellations. Never animate its frame.
-        panel.collectionBehavior = IslandSpacePanels.behavior
+        panel.collectionBehavior = IslandOverlaySpace.behavior
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.ignoresMouseEvents = true

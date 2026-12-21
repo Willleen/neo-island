@@ -41,6 +41,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let state = IslandState()
     private lazy var panelController = IslandPanelController(state: state)
 
+    func applicationWillTerminate(_ notification: Notification) {
+        panelController.removePanel()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         panelController.ensurePanel()
