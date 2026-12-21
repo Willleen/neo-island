@@ -20,7 +20,8 @@ extension IslandView {
 
     var swipeBottomShift: CGFloat {
         guard let slope = state.downwardSwipeSlope else { return 0 }
-        return max(-18, min(18, pullHeight * slope))
+        // Soften only the lateral response, including at full extension.
+        return max(-18, min(18, pullHeight * slope)) * 0.75
     }
 
     var pullOffsetX: CGFloat {

@@ -16,12 +16,12 @@ struct IslandSwipeShearTests {
         scroll(.began, -20, 40)
         #expect(view.isPeekingFromNotch)
         #expect(view.pullHeight > 0)
-        #expect(view.swipeBottomShift == -view.pullHeight / 2)
+        #expect(view.swipeBottomShift == -view.pullHeight * 0.375)
         #expect(view.pullOffsetX == 0)
         scroll(.changed, 20, 0)
         #expect(view.swipeBottomShift == 0)
         scroll(.changed, 20, 0)
-        #expect(view.swipeBottomShift == view.pullHeight / 2)
+        #expect(view.swipeBottomShift == view.pullHeight * 0.375)
         scroll(.ended, 0, 0)
         #expect(state.notchStatus == .opened)
         #expect(view.swipeBottomShift == 0)
@@ -34,6 +34,18 @@ struct IslandSwipeShearTests {
         #expect(view.swipeBottomShift == 0)
         #expect(!view.isPeekingFromNotch)
         #expect(state.isIslandTuckedAway)
+    }
+
+    @Test
+    func strongPullLimitsSidewaysMotionWithoutReducingHeight() {
+        let state = makeIslandState()
+        state.preferences.pullStrength = 2
+        let view = IslandView(state: state)
+        for sign: CGFloat in [-1, 1] {
+            state.setPull(40, swipeSlope: sign * 0.5)
+            #expect(view.pullHeight == 80)
+            #expect(view.swipeBottomShift == sign * 13.5)
+        }
     }
 
     @Test
@@ -101,7 +113,7 @@ struct IslandSwipeShearTests {
         let straight = try edges(0)
         let right = try edges(40)
         #expect(abs(left.top - right.top) < 1)
-        #expect(left.bottom < straight.bottom - 4)
-        #expect(right.bottom > straight.bottom + 4)
+        #expect((4...5.5).contains(straight.bottom - left.bottom))
+        #expect((4...5.5).contains(right.bottom - straight.bottom))
     }
 }
