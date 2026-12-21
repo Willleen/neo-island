@@ -54,6 +54,9 @@ final class IslandState {
     var pullOffset: CGFloat = 0
     /// Live sideways rubber-band offset while dragging.
     var pullOffsetX: CGFloat = 0
+    /// Signed horizontal travel per point of downward trackpad travel.
+    /// Nil for mouse drags, upward swipes and released gestures.
+    private(set) var downwardSwipeSlope: CGFloat?
     /// True while the finger drives `pullOffset` directly (no spring).
     var isPulling = false
     /// Persisted interaction settings (hover-open, swipes, pull strength).
@@ -138,7 +141,8 @@ final class IslandState {
 
     // MARK: - Pull
 
-    func setPull(_ raw: CGFloat, x rawX: CGFloat = 0) {
+    func setPull(_ raw: CGFloat, x rawX: CGFloat = 0, swipeSlope: CGFloat? = nil) {
+        downwardSwipeSlope = swipeSlope
         playsLanding = false
         isPulling = true
         pullOffset = raw * CGFloat(pullStrength)
@@ -146,6 +150,7 @@ final class IslandState {
     }
 
     func endPull() {
+        downwardSwipeSlope = nil
         isPulling = false
         isPressed = false
         pullOffset = 0

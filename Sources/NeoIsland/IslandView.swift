@@ -150,6 +150,10 @@ struct IslandView: View {
         .scaleEffect(x: tuckedScaleX(for: resolvedClosedPill), y: tuckedScaleY, anchor: .top)
         .animation(IslandMotion.tuck(isTucked: isTuckedIntoNotch), value: isTuckedIntoNotch)
         .animation(IslandMotion.hover, value: isClosedHovered)
+        // Apply the shear after tuck scaling so even the idle peek follows
+        // the fingers, without moving the top edge off the camera notch.
+        .modifier(IslandSwipeShear(bottomShift: swipeBottomShift))
+        .animation(pullAnimation, value: swipeBottomShift)
         .keyframeAnimator(initialValue: CGFloat(1), trigger: state.gestureCloseCount) { island, scale in
             island.scaleEffect(playsLanding ? scale : 1, anchor: .top)
         } keyframes: { _ in

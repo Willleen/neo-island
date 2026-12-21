@@ -13,6 +13,14 @@ enum IslandRubberBand {
     /// How far the opened island can be pushed up toward the notch.
     static let maxCollapsePull: CGFloat = 110
 
+    /// Clamp the visual direction to 30° either side of straight down.
+    /// Gesture classification still uses the original, unclamped travel.
+    static func swipeSlope(for travel: CGSize) -> CGFloat? {
+        guard travel.height > 0 else { return nil }
+        let limit = 1 / CGFloat(3).squareRoot()
+        return min(limit, max(-limit, travel.width / travel.height))
+    }
+
     static func offset(_ distance: CGFloat, dimension: CGFloat) -> CGFloat {
         guard dimension > 0, distance != 0 else { return 0 }
         let magnitude = (1 - 1 / (abs(distance) * 0.55 / dimension + 1)) * dimension

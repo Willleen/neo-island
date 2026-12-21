@@ -53,7 +53,9 @@ extension IslandPanelController {
             pull = dy > 0 ? IslandRubberBand.offset(dy, dimension: 60) : 0
         }
         if pull != 0 {
-            state.setPull(pull)
+            // Use cumulative travel so a curved swipe can reverse smoothly.
+            let slope = isOpened ? nil : IslandRubberBand.swipeSlope(for: total)
+            state.setPull(pull, swipeSlope: slope)
         } else if state.isPulling {
             state.endPull()
         }

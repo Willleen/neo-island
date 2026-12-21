@@ -11,11 +11,16 @@ extension IslandView {
     /// Live pull applied to the island's height, kept inside the window.
     var pullHeight: CGFloat {
         let pull = state.pullOffset
-        guard !isTuckedIntoNotch else { return 0 }
+        guard !isTuckedIntoNotch || isPeekingFromSwipe else { return 0 }
         if usesOpenedVisualState {
             return min(pull, IslandChromeMetrics.openedShadowBottomInset - 2)
         }
         return max(0, pull)
+    }
+
+    var swipeBottomShift: CGFloat {
+        guard let slope = state.downwardSwipeSlope else { return 0 }
+        return max(-18, min(18, pullHeight * slope))
     }
 
     var pullOffsetX: CGFloat {
@@ -70,9 +75,13 @@ extension IslandView {
         !usesOpenedVisualState && state.isIslandTuckedAway
     }
 
+    private var isPeekingFromSwipe: Bool {
+        state.downwardSwipeSlope != nil && !state.fullscreenHiding.hidesIsland
+    }
+
     /// Hovering the tucked island peeks it out a little, with a glow.
     var isPeekingFromNotch: Bool {
-        isTuckedIntoNotch && isClosedHovered && !state.fullscreenHiding.hidesIsland
+        isTuckedIntoNotch && (isClosedHovered || isPeekingFromSwipe) && !state.fullscreenHiding.hidesIsland
     }
 
     var tuckedOpacity: Double {
