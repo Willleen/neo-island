@@ -214,6 +214,9 @@ final class IslandPanelController: NSObject {
         // Hidden over a full-screen app: nothing to click until the menu
         // bar reveals the island again.
         if state.notchStatus == .closed && state.fullscreenHiding.hidesIsland { return false }
+        if targetScreen != nil, !(notchRect.minY...notchRect.maxY).contains(screenPoint.y) {
+            return false
+        }
         guard let rect = closedSurfaceRect() else {
             return Self.rectContainsIncludingEdges(notchRect.insetBy(dx: -20, dy: -10), point: screenPoint)
         }

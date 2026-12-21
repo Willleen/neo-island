@@ -97,7 +97,7 @@ final class NotchEventMonitors {
 
     var isActive: Bool { globalMoveMonitor != nil }
 
-    /// Registers throttled mouse-move monitors plus click monitors for both
+    /// Registers coalesced mouse-move monitors plus click monitors for both
     /// event destinations. The click handler receives `isLocalEvent: true`
     /// from the local monitor (event delivered to this app) and `false` from
     /// the global monitor (event delivered to another app, observe-only).
@@ -169,7 +169,7 @@ final class NotchEventMonitors {
             handler(NSEvent.mouseLocation)
         }
         pendingMove = update
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 30, execute: update)
+        DispatchQueue.main.async(execute: update)
     }
 
     func stop() {

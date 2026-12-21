@@ -120,6 +120,9 @@ struct IslandView: View {
                     .allowsHitTesting(!usesOpenedVisualState)
             }
             .frame(maxWidth: .infinity, alignment: .top)
+            // Drive geometry from status even when hover, page or tuck
+            // changes in the same transaction.
+            .animation(notchTransitionAnimation, value: state.notchStatus)
             .shadow(
                 color: .white.opacity(isClosedHovered ? 0.32 : 0),
                 radius: isClosedHovered ? 9 : 0
@@ -127,14 +130,13 @@ struct IslandView: View {
         }
         .animation(IslandMotion.pageHeight, value: openedHeight)
         .animation(IslandMotion.pageHeight, value: openedWidth)
-        // Fully transparent while tucked away: the island window slides
-        // with the desktop during a space swipe, so a black stub "behind"
-        // the notch would show up beside it.
-        .opacity(tuckedOpacity)
-        .animation(
-            IslandMotion.tuckedOpacityAnimation(opacity: tuckedOpacity, isExternal: !screen.hasNotch),
-            value: tuckedOpacity
-        )
+        // Only the fade waits for the island to land. A value-scoped
+        // animation here would also delay the frame and content by 380 ms.
+        .animation(IslandMotion.tuckedOpacityAnimation(
+            opacity: tuckedOpacity, isExternal: !screen.hasNotch
+        )) { surface in
+            surface.opacity(tuckedOpacity)
+        }
         .scaleEffect(usesOpenedVisualState || isTuckedIntoNotch ? 1 : (isClosedHovered ? IslandChromeMetrics.closedHoverScale : 1), anchor: .top)
         // Press: the island swells a little under the finger.
         .scaleEffect(pressScale, anchor: .top)
@@ -159,7 +161,6 @@ struct IslandView: View {
         }
         .padding(.horizontal, panelShadowHorizontalInset)
         .padding(.bottom, panelShadowBottomInset)
-        .animation(notchTransitionAnimation, value: state.notchStatus)
     }
 
     private func syncOpenedSurfaceMount(with status: NotchStatus, immediate: Bool = false) {

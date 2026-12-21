@@ -32,21 +32,19 @@ extension IslandPanelController {
         }
     }
 
-    private func handleMouseMoved(_ screenLocation: NSPoint) {
+    func handleMouseMoved(_ screenLocation: NSPoint) {
         // Mouse moves only arrive with no button down, so any file drag
         // that we never saw end (dropped elsewhere) is over.
         if state.isFileDragActive {
             state.endFileDrag()
         }
 
-        let inClosedSurfaceArea = isPointInClosedSurfaceArea(screenLocation)
-
         state.fullscreenHiding.updatePointer(
             screenLocation,
             keepsRevealed: state.notchStatus == .opened
         )
 
-        let isOverClosedIsland = state.notchStatus == .closed && inClosedSurfaceArea
+        let isOverClosedIsland = state.notchStatus == .closed && isPointInClosedSurfaceArea(screenLocation)
         if state.isPointerOverNotch != isOverClosedIsland {
             state.isPointerOverNotch = isOverClosedIsland
         }
@@ -55,7 +53,7 @@ extension IslandPanelController {
         // click / drag down open it.
         if isOverClosedIsland && state.hoverOpens && swipeTracker.total == .zero {
             scheduleHoverOpen()
-        } else if state.notchStatus == .closed && !inClosedSurfaceArea {
+        } else if state.notchStatus == .closed && !isOverClosedIsland {
             cancelHoverOpen()
         } else if !state.hoverOpens {
             cancelHoverOpenImmediately()
