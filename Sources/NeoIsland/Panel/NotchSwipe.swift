@@ -73,6 +73,7 @@ struct NotchSwipeTracker: Sendable {
     enum Axis: Sendable { case horizontal, vertical }
 
     static let threshold: CGFloat = 36
+    private static let pageThreshold: CGFloat = 60
     static let dominance: CGFloat = 1.4
     private static let lockDistance: CGFloat = 8
 
@@ -112,8 +113,8 @@ struct NotchSwipeTracker: Sendable {
 
         if !immediate {
             let release = motion.release(on: axis)
-            guard !release.reversed,
-                  abs(distance) >= Self.threshold || release.flick else { return nil }
+            let required = axis == .horizontal ? Self.pageThreshold : Self.threshold
+            guard !release.reversed, abs(distance) >= required || release.flick else { return nil }
         } else {
             guard abs(distance) >= Self.threshold else { return nil }
         }

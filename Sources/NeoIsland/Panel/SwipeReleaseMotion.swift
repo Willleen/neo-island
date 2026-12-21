@@ -4,7 +4,8 @@ import Foundation
 /// system's post-release momentum events into the next gesture.
 struct SwipeReleaseMotion: Sendable {
     private static let window: TimeInterval = 0.08
-    private static let minimumTravel: CGFloat = 16
+    private static let verticalMinimum: CGFloat = 16
+    private static let pageMinimum: CGFloat = 32
     private static let flickSpeed: CGFloat = 480
     private var history: [(time: TimeInterval, travel: CGSize)] = []
 
@@ -28,7 +29,8 @@ struct SwipeReleaseMotion: Sendable {
         let retreat = history.reduce(CGFloat.zero) {
             max($0, (coordinate($1.travel) - distance) * sign)
         }
-        let flick = abs(distance) >= Self.minimumTravel && speed >= Self.flickSpeed && retreat < 4
+        let minimum = axis == .horizontal ? Self.pageMinimum : Self.verticalMinimum
+        let flick = abs(distance) >= minimum && speed >= Self.flickSpeed && retreat < 4
         return (flick, retreat >= 12)
     }
 }

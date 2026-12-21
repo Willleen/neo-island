@@ -42,7 +42,7 @@ struct InteractiveSwipeTests {
         send(.ended)
         #expect(state.notchStatus == .opened)
         send(.began, 14, -2)
-        send(.changed, 40, -100)
+        send(.changed, 50, -100)
         #expect(!state.isPulling && state.pagePreview != nil)
         send(.ended)
         #expect(state.page == .widgets && state.notchStatus == .opened)
@@ -50,7 +50,7 @@ struct InteractiveSwipeTests {
     }
 
     @Test
-    func fastShortFlickWorksOnBothAxesButCannotHide() {
+    func shortFlickStillOpensAndClosesWithoutTurningPages() {
         send(.began)
         send(.changed, 20, 0, ms: 25)
         send(.ended, ms: 32)
@@ -63,11 +63,46 @@ struct InteractiveSwipeTests {
         send(.changed, 20, 0, ms: 25)
         #expect(state.page == .activity)
         send(.ended, ms: 32)
-        #expect(state.page == .widgets)
+        #expect(state.page == .activity && state.pagePreview == nil)
         send(.began)
         send(.changed, 0, -20, ms: 25)
         send(.ended, ms: 32)
         #expect(state.notchStatus == .closed)
+    }
+
+    @Test
+    func pageDistanceBoundariesInBothDirections() {
+        state.notchOpen(reason: .click)
+        for (distance, duration) in [(60, 180.0), (32, 40.0)] {
+            for sign: CGFloat in [1, -1] {
+                let start = state.page
+                for travel in [distance - 1, distance] {
+                    send(.began)
+                    send(.changed, sign * CGFloat(travel), ms: duration)
+                    #expect(state.page == start && state.pagePreview != nil)
+                    send(.ended, ms: duration + 5)
+                    #expect(state.pagePreview == nil)
+                    #expect((state.page != start) == (travel == distance))
+                }
+            }
+        }
+    }
+
+    @Test
+    func verticalAndClosedHorizontalThresholdsStayUnchanged() {
+        send(.began, 0, 36)
+        send(.ended)
+        #expect(state.notchStatus == .opened)
+        send(.began)
+        send(.changed, 0, -16, ms: 20)
+        send(.ended, ms: 26)
+        #expect(state.notchStatus == .closed)
+        state.revealClosedIsland()
+        send(.began, 36)
+        #expect(state.isManuallyHidden)
+        send(.ended)
+        send(.began, -36)
+        #expect(!state.isManuallyHidden && !state.isIslandTuckedAway)
     }
 
     @Test
@@ -106,10 +141,10 @@ struct InteractiveSwipeTests {
         send(.changed, -20, ms: 30)
         send(.ended, ms: 40)
         #expect(state.page == .activity)
-        send(.began, 40)
+        send(.began, 60)
         send(.ended)
         #expect(state.page == .widgets)
-        send(.began, -40)
+        send(.began, -60)
         send(.ended)
         #expect(state.page == .activity)
     }
