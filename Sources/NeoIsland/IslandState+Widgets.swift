@@ -43,8 +43,7 @@ extension IslandState {
     func airDropPayload(_ payload: ShelfDropPayload) {
         var urls = payload.fileURLs
         if !payload.imageDatas.isEmpty {
-            let staged = shelf.addStagedImages(payload.imageDatas)
-            urls.append(contentsOf: staged.map(\.url))
+            urls.append(contentsOf: ShelfImageUtility.writeTemporaryScreenshots(payload.imageDatas))
         }
         airDropFiles(urls)
     }

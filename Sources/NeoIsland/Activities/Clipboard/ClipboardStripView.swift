@@ -116,7 +116,11 @@ private struct ClipboardItemCard: View {
                 }
                 Divider()
                 Button("Remove") {
+                    let removedPreviewURL = store.previewURL(for: item)
                     store.remove(item)
+                    if let removedPreviewURL, quickLook.currentURL == removedPreviewURL {
+                        quickLook.updateItems(store.items.compactMap { store.previewURL(for: $0) })
+                    }
                 }
             }
             .help(tooltipText)

@@ -71,4 +71,25 @@ enum ShelfImageUtility {
         }
         return "Screenshot \(stamp).png"
     }
+
+    /// Materializes in-flight screenshot/image data into an ephemeral temp
+    /// folder (used for direct AirDrop without adding items to the shelf).
+    static func writeTemporaryScreenshots(_ imageDatas: [Data], now: Date = Date()) -> [URL] {
+        guard !imageDatas.isEmpty else { return [] }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NeoIsland-AirDrop-\(UUID().uuidString)", isDirectory: true)
+        var urls: [URL] = []
+        for (index, raw) in imageDatas.enumerated() {
+            guard let encoded = encodePNG(from: raw) else { continue }
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let destination = directory.appendingPathComponent(screenshotFilename(at: now, suffix: index))
+                try encoded.pngData.write(to: destination, options: .atomic)
+                urls.append(destination)
+            } catch {
+                continue
+            }
+        }
+        return urls
+    }
 }

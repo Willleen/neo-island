@@ -238,4 +238,36 @@ struct ClipboardHistoryTests {
         #expect(state.activeShelfTab == .files)
         #expect(state.page == .widgets)
     }
+
+    @Test
+    func truncatesMultibyteTextByUTF8BytesRestrictsPermissionsAndInvalidatesDeletedThumbnail() throws {
+        // Each CJK character is 3 UTF-8 bytes; truncating to 10 bytes yields 3 chars (9 bytes).
+        let truncated = ClipboardItem.truncateUTF8("你好世界测试", maxBytes: 10)
+        #expect(truncated == "你好世")
+        #expect(truncated.utf8.count <= 10)
+
+        let fixture = try makeFixture()
+        defer {
+            fixture.store.stop()
+            try? FileManager.default.removeItem(at: fixture.dir)
+        }
+        fixture.store.isEnabled = true
+
+        // Referenced image file -> thumbnail cached -> file deleted -> thumbnail invalidates to nil.
+        let imageFile = fixture.dir.appendingPathComponent("ref.png")
+        try Self.makePNG(width: 24, height: 24, color: .systemGreen).write(to: imageFile)
+        #expect(fixture.store.ingest(ClipboardSnapshot(
+            changeCount: 2, typeNames: ["public.file-url"], fileURLs: [imageFile], imageData: nil, text: nil
+        )))
+        let refItem = try #require(fixture.store.items.first)
+        #expect(fixture.store.thumbnail(for: refItem) != nil)
+        try FileManager.default.removeItem(at: imageFile)
+        #expect(fixture.store.thumbnail(for: refItem) == nil)
+
+        // Private POSIX permissions on local clipboard history storage.
+        let historyPath = fixture.dir.appendingPathComponent("history.json").path
+        let attrs = try FileManager.default.attributesOfItem(atPath: historyPath)
+        let perms = try #require(attrs[.posixPermissions] as? NSNumber).intValue
+        #expect(perms & 0o077 == 0)
+    }
 }

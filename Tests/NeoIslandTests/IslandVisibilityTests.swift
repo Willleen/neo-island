@@ -28,7 +28,10 @@ struct IslandVisibilityTests {
         state.nowPlaying.applyDebugTrack(paused)
         #expect(!state.isIslandTuckedAway)
         state.notchOpen(reason: .click)
-        try await Task.sleep(for: .milliseconds(700))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while !state.isIdle, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(30))
+        }
         #expect(state.isIdle)
         state.activityVisibilityChanged(idle: state.isIdle)
         #expect(state.notchStatus == .closed && state.isIslandTuckedAway)

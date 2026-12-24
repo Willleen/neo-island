@@ -69,9 +69,13 @@ final class ShelfStore {
             }
             let standardizedURL = url.standardizedFileURL
             let resolvedPath = standardizedURL.resolvingSymlinksInPath().path
+            var wasManaged = false
             next.removeAll { existing in
                 let matches = existing.url.resolvingSymlinksInPath().path == resolvedPath
-                if matches { thumbnailCache.removeValue(forKey: existing.id) }
+                if matches {
+                    wasManaged = wasManaged || existing.isManagedCopy
+                    thumbnailCache.removeValue(forKey: existing.id)
+                }
                 return matches
             }
             next.append(ShelfItem(
@@ -79,7 +83,7 @@ final class ShelfStore {
                 path: standardizedURL.path,
                 addedAt: now,
                 bookmark: try? standardizedURL.bookmarkData(),
-                isManagedCopy: false
+                isManagedCopy: wasManaged
             ))
         }
         trimAndApply(next)

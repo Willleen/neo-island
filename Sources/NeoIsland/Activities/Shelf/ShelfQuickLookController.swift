@@ -10,7 +10,14 @@ final class ShelfQuickLookController: NSObject, QLPreviewPanelDataSource, QLPrev
     private(set) var currentIndex: Int = 0
 
     var currentURL: URL? {
-        items.indices.contains(currentIndex) ? items[currentIndex] : nil
+        let index: Int
+        if isVisible {
+            let panelIndex = QLPreviewPanel.shared().currentPreviewItemIndex
+            index = items.indices.contains(panelIndex) ? panelIndex : currentIndex
+        } else {
+            index = currentIndex
+        }
+        return items.indices.contains(index) ? items[index] : nil
     }
 
     var isVisible: Bool {

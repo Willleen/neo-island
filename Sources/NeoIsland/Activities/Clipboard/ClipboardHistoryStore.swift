@@ -122,9 +122,7 @@ final class ClipboardHistoryStore {
 
         if let text = snapshot.text {
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-            let bounded = text.utf8.count > Self.maxTextBytes
-                ? String(text.prefix(Self.maxTextBytes))
-                : text
+            let bounded = ClipboardItem.truncateUTF8(text, maxBytes: Self.maxTextBytes)
             insert(kind: .text(bounded), now: now)
             return true
         }
@@ -190,8 +188,11 @@ final class ClipboardHistoryStore {
     }
 
     func thumbnail(for item: ClipboardItem) -> NSImage? {
+        guard let url = previewURL(for: item) else {
+            thumbnailCache.removeValue(forKey: item.id)
+            return nil
+        }
         if let cached = thumbnailCache[item.id] { return cached }
-        guard let url = previewURL(for: item) else { return nil }
         if case .files = item.kind, !ShelfImageUtility.isImageFile(url) {
             return nil
         }
@@ -255,20 +256,33 @@ final class ClipboardHistoryStore {
     }
 
     private func persistItems(_ list: [ClipboardItem]) {
-        try? FileManager.default.createDirectory(at: storageDirectory, withIntermediateDirectories: true)
+        ensurePrivateDirectory(storageDirectory)
         if let data = try? JSONEncoder().encode(list) {
             try? data.write(to: historyFileURL, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: historyFileURL.path)
         }
     }
 
     private func writeImageFile(_ pngData: Data, filename: String) -> Bool {
         do {
-            try FileManager.default.createDirectory(at: imagesDirectoryURL, withIntermediateDirectories: true)
-            try pngData.write(to: imagesDirectoryURL.appendingPathComponent(filename), options: .atomic)
+            ensurePrivateDirectory(storageDirectory)
+            ensurePrivateDirectory(imagesDirectoryURL)
+            let target = imagesDirectoryURL.appendingPathComponent(filename)
+            try pngData.write(to: target, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
             return true
         } catch {
             return false
         }
+    }
+
+    private func ensurePrivateDirectory(_ directory: URL) {
+        try? FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
     }
 
     private func deleteBackingFileIfNeeded(for item: ClipboardItem) {

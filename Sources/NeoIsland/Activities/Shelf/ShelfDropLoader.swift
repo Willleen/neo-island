@@ -27,30 +27,24 @@ enum ShelfDropLoader {
         let collector = DropPayloadCollector()
 
         for provider in providers {
+            let boxed = UncheckedItemProvider(value: provider)
             if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
                 group.enter()
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    if let url, url.isFileURL {
+                    if let url, url.isFileURL, FileManager.default.fileExists(atPath: url.path) {
                         collector.appendURL(url)
+                        group.leave()
+                        return
+                    }
+                    if let imageType = Self.preferredImageType(for: boxed.value) {
+                        Self.loadImage(from: boxed, type: imageType, into: collector, group: group)
+                        return
                     }
                     group.leave()
                 }
             } else if let imageType = preferredImageType(for: provider) {
-                let boxed = UncheckedItemProvider(value: provider)
                 group.enter()
-                boxed.value.loadFileRepresentation(forTypeIdentifier: imageType.identifier) { url, _ in
-                    if let url, let data = try? Data(contentsOf: url), !data.isEmpty {
-                        collector.appendImageData(data)
-                        group.leave()
-                        return
-                    }
-                    boxed.value.loadDataRepresentation(forTypeIdentifier: imageType.identifier) { data, _ in
-                        if let data, !data.isEmpty {
-                            collector.appendImageData(data)
-                        }
-                        group.leave()
-                    }
-                }
+                Self.loadImage(from: boxed, type: imageType, into: collector, group: group)
             }
         }
 
@@ -58,6 +52,27 @@ enum ShelfDropLoader {
             let payload = collector.payload
             MainActor.assumeIsolated {
                 completion(payload)
+            }
+        }
+    }
+
+    private static func loadImage(
+        from boxed: UncheckedItemProvider,
+        type: UTType,
+        into collector: DropPayloadCollector,
+        group: DispatchGroup
+    ) {
+        boxed.value.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
+            if let url, let data = try? Data(contentsOf: url), !data.isEmpty {
+                collector.appendImageData(data)
+                group.leave()
+                return
+            }
+            boxed.value.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+                if let data, !data.isEmpty {
+                    collector.appendImageData(data)
+                }
+                group.leave()
             }
         }
     }

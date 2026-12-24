@@ -145,4 +145,34 @@ struct ScreenshotStagingTests {
         #expect(item.isImage)
         #expect(item.displayName == "old.png")
     }
+
+    @Test
+    func airDropTemporaryScreenshotsDoNotPolluteShelfAndReAddingPreservesManagedFlag() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ScreenshotReviewTests-\(UUID().uuidString)", isDirectory: true)
+        let stagingDir = root.appendingPathComponent("Staged", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let png = try Self.makeImageData(width: 48, height: 36)
+        let tempURLs = ShelfImageUtility.writeTemporaryScreenshots([png])
+        defer {
+            if let dir = tempURLs.first?.deletingLastPathComponent() {
+                try? FileManager.default.removeItem(at: dir)
+            }
+        }
+        #expect(tempURLs.count == 1)
+        #expect(FileManager.default.fileExists(atPath: tempURLs[0].path))
+
+        let shelf = ShelfStore(defaults: isolatedDefaults(), stagingDirectory: stagingDir)
+        let staged = try #require(shelf.addStagedImages([png]).first)
+        #expect(staged.isManagedCopy)
+
+        // Re-adding the staged file URL preserves isManagedCopy so cleanup still removes it.
+        shelf.add([staged.url])
+        let updated = try #require(shelf.items.first)
+        #expect(updated.isManagedCopy)
+        shelf.removeAll()
+        #expect(!FileManager.default.fileExists(atPath: staged.url.path))
+    }
 }
