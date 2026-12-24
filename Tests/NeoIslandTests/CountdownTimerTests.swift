@@ -162,7 +162,8 @@ struct SystemClockTimerTests {
 
     @Test
     @MainActor
-    func showsDoneWhenClockResetsTimerAsItFires() {
+    func showsDoneBrieflyWhenClockResetsTimerAsItFires() {
+        #expect(CountdownTimerController.alertDuration <= 2)
         let controller = CountdownTimerController(defaults: Self.isolatedDefaults())
         var finishCount = 0
         controller.onFinish = { finishCount += 1 }
@@ -175,11 +176,11 @@ struct SystemClockTimerTests {
         #expect(controller.state?.phase == .finished)
         #expect(finishCount == 1)
 
-        controller.apply(nil, at: now + 62)
+        controller.apply(nil, at: now + 61.5)
         #expect(controller.state?.phase == .finished)
         #expect(finishCount == 1)
 
-        controller.apply(nil, at: now + 60 + CountdownTimerController.alertDuration + 1)
+        controller.apply(nil, at: now + 60 + CountdownTimerController.alertDuration + 0.1)
         #expect(controller.state == nil)
     }
 

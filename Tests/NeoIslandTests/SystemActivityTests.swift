@@ -29,6 +29,107 @@ struct CalendarEventSummaryTests {
         #expect(event.isUpcoming(at: now, within: 15 * 60))
         #expect(!event.isUpcoming(at: now + 300, within: 15 * 60))
     }
+
+    @Test
+    @MainActor
+    func handlesRescheduleCancellationBackToBackAndHidesTitleWhenClosed() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
+        var feed: [CalendarEventSummary] = [
+            // In-progress meeting A (10:00–10:30) and back-to-back B (10:30–11:00)
+            CalendarEventSummary(id: "a", title: "Confidential Review", start: now - 15 * 60, end: now + 15 * 60),
+            CalendarEventSummary(id: "b", title: "Secret Board Sync", start: now + 10 * 60, end: now + 40 * 60),
+            // Already ended meeting should be dropped.
+            CalendarEventSummary(id: "past", title: "Old Sync", start: now - 60 * 60, end: now - 1),
+        ]
+
+        let defaults = isolatedDefaults()
+        let calendar = CalendarActivityController(defaults: defaults) { _, _ in feed }
+        let state = IslandState(
+            preferences: IslandPreferences(defaults: defaults),
+            fullscreenHiding: FullscreenHidingController(defaults: defaults) { _ in false },
+            nowPlaying: NowPlayingController(defaults: defaults),
+            countdown: CountdownTimerController(defaults: defaults),
+            calendar: calendar,
+            shelf: ShelfStore(defaults: defaults)
+        )
+        defer { calendar.stop() }
+
+        calendar.isEnabled = true
+        calendar.refresh(at: now)
+        #expect(calendar.upcoming.map(\.id) == ["a", "b"])
+        #expect(calendar.soonEvent(at: now)?.id == "b")
+
+        // Closed pill must never expose meeting title.
+        let closed = state.upcomingEventActivity()
+        #expect(closed?.kind == .calendar)
+        #expect(closed?.content == .text("in 10m"))
+        if case .text(let label) = closed?.content {
+            #expect(!label.contains("Secret"))
+            #expect(!label.contains("Confidential"))
+        }
+
+        // Reschedule B out of the 15-minute window: closed island yields.
+        feed[1].start = now + 45 * 60
+        feed[1].end = now + 75 * 60
+        calendar.refresh(at: now)
+        #expect(state.upcomingEventActivity() == nil)
+
+        // Move B back in, then cancel it: closed island yields and tile drops it.
+        feed[1].start = now + 5 * 60
+        feed[1].end = now + 35 * 60
+        calendar.refresh(at: now)
+        #expect(state.upcomingEventActivity()?.content == .text("in 5m"))
+
+        feed.removeAll { $0.id == "b" }
+        calendar.refresh(at: now)
+        #expect(state.upcomingEventActivity() == nil)
+        #expect(calendar.upcoming.map(\.id) == ["a"])
+
+        // Back-to-back handoff: A ends and C starts in 8 minutes.
+        let later = now + 20 * 60
+        feed.append(CalendarEventSummary(id: "c", title: "1:1 Catchup", start: later + 8 * 60, end: later + 38 * 60))
+        calendar.refresh(at: later)
+        #expect(calendar.upcoming.map(\.id) == ["c"])
+        #expect(state.upcomingEventActivity()?.content == .text("in 8m"))
+    }
+}
+
+struct ShelfQuickLookTests {
+    @Test
+    @MainActor
+    func previewSelectionSkipsMissingFilesAndMapsTargetIndex() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let fileA = dir.appendingPathComponent("a.txt")
+        let missing = dir.appendingPathComponent("missing.txt")
+        let fileB = dir.appendingPathComponent("b.png")
+        try Data("a".utf8).write(to: fileA)
+        try Data("b".utf8).write(to: fileB)
+
+        let selection = try #require(
+            ShelfQuickLookController.previewSelection(for: fileB, in: [fileA, missing, fileB, fileA])
+        )
+        #expect(selection.items.map(\.lastPathComponent) == ["a.txt", "b.png"])
+        #expect(selection.index == 1)
+
+        // Missing target refuses preview.
+        #expect(ShelfQuickLookController.previewSelection(for: missing, in: [fileA, missing]) == nil)
+
+        // Standalone existing target not in candidates still previews at index 0.
+        let standalone = try #require(
+            ShelfQuickLookController.previewSelection(for: fileB, in: [fileA])
+        )
+        #expect(standalone.items.map(\.lastPathComponent) == ["b.png", "a.txt"])
+        #expect(standalone.index == 0)
+
+        // DataSource mirrors updated items and ignores missing paths.
+        let controller = ShelfQuickLookController()
+        controller.updateItems([fileA, missing, fileB])
+        #expect(controller.items.map(\.lastPathComponent) == ["a.txt", "b.png"])
+        #expect(controller.currentURL?.lastPathComponent == "a.txt")
+    }
 }
 
 struct ShelfStoreTests {

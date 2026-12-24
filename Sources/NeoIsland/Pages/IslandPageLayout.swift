@@ -12,6 +12,13 @@ enum IslandPage: Int, CaseIterable, Sendable {
     case activity
 }
 
+/// Active strip inside the shelf area when both file shelf and clipboard
+/// history are enabled.
+enum ShelfTab: Equatable, Sendable {
+    case files
+    case clipboard
+}
+
 /// Sizes of the opened island's pages. The island's height follows the
 /// current page, so the view and the panel controller's hit area both
 /// read the page height from here.
@@ -107,7 +114,7 @@ enum IslandPageLayout {
         case .widgets:
             return widgetsHeight(
                 hasTiles: state.showsCalendarCard,
-                hasShelf: state.shelf.isEnabled
+                hasShelf: state.showsShelfArea
             )
         }
     }

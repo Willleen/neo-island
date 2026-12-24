@@ -60,7 +60,17 @@ struct ActivitiesSettingsSection: View {
                 get: { state.shelf.isEnabled },
                 set: { state.shelf.isEnabled = $0 }
             ))
-            Text("Open the island and drop files on the shelf to park them; drag them out later or send them with AirDrop. Files are not moved or copied.")
+            Text("Open the island and drop files or screenshots on the shelf to park and Quick Look preview them; drag them out later or send them with AirDrop. Regular files stay in place.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
+        Section("Clipboard history") {
+            Toggle("Keep local clipboard history", isOn: Binding(
+                get: { state.clipboard.isEnabled },
+                set: { state.clipboard.isEnabled = $0 }
+            ))
+            Text("Stored locally on this Mac only: keeps recent copied text, images, and file references for quick re-copy or drag-out. Skips items marked sensitive (such as password managers) and never shows a popup when copying.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

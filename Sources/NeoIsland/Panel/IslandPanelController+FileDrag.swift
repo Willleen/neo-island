@@ -1,13 +1,32 @@
-// Ported from open-island (https://github.com/Willleen/open-island),
+// Adapted from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/OverlayPanelController.swift (detectFileDrag,
 // isPointNearIslandForDrop) — GPL-3.0, see LICENSE.
 
 import AppKit
+import UniformTypeIdentifiers
 
 extension IslandPanelController {
-    /// Files dragged from another app toward the notch open the island
-    /// with AirDrop and shelf drop targets. Uses the drag pasteboard, so
-    /// no Accessibility permission is needed.
+    nonisolated private static let acceptedImageAndPromiseTypes: Set<String> = [
+        UTType.png.identifier,
+        UTType.tiff.identifier,
+        UTType.jpeg.identifier,
+        UTType.heic.identifier,
+        UTType.image.identifier,
+        "com.apple.NSFilePromiseItemMetaData",
+        "com.apple.pasteboard.promised-file-url",
+        "com.apple.pasteboard.promised-file-content-type",
+    ]
+
+    /// True when a drag pasteboard carries files, promised files (such as the
+    /// macOS floating screenshot thumbnail), or raw images.
+    nonisolated static func canAcceptDrag(typeNames: [String], hasFileURLs: Bool) -> Bool {
+        if hasFileURLs { return true }
+        return typeNames.contains { Self.acceptedImageAndPromiseTypes.contains($0) }
+    }
+
+    /// Files or screenshots dragged from another app toward the notch open the
+    /// island with AirDrop and shelf drop targets. Uses the drag pasteboard,
+    /// so no Accessibility permission is needed.
     func detectFileDrag(at point: NSPoint) {
         guard !state.isFileDragActive else { return }
         let pasteboard = NSPasteboard(name: .drag)
@@ -17,7 +36,8 @@ extension IslandPanelController {
             forClasses: [NSURL.self],
             options: [.urlReadingFileURLsOnly: true]
         )
-        guard hasFiles else { return }
+        let typeNames = (pasteboard.types ?? []).map(\.rawValue)
+        guard Self.canAcceptDrag(typeNames: typeNames, hasFileURLs: hasFiles) else { return }
         state.beginFileDrag()
     }
 

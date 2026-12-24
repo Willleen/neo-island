@@ -14,8 +14,9 @@ import Observation
 @Observable
 final class CountdownTimerController {
     static let pollInterval: Duration = .seconds(1)
-    /// How long "Done" stays on the island after a timer runs out.
-    static let alertDuration: TimeInterval = 10
+    /// How long "Done" stays on the island after a timer runs out (≤ 2 s so
+    /// it confirms completion without competing with Clock's own alarm).
+    static let alertDuration: TimeInterval = 2
     static let clockBundleIdentifier = "com.apple.clock"
 
     static let enabledDefaultsKey = "activity.timer.enabled"

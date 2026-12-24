@@ -17,12 +17,8 @@ struct IslandCompactActivity: Equatable {
     enum Kind: String, Equatable, Sendable {
         case timer
         case nowPlaying
-        case unlock
-        case battery
-        case bluetooth
-        case volume
-        case brightness
         case calendar
+        case notice
     }
 
     enum Content: Equatable {
@@ -33,16 +29,12 @@ struct IslandCompactActivity: Equatable {
         /// Animated level bars (music). Flat while paused.
         case equalizer(isPlaying: Bool)
         case symbol(String)
-        /// 0...1 level bar (volume, brightness).
-        case level(Double)
     }
 
     var kind: Kind
     var symbolName: String
     var tint: Color
     var content: Content
-    /// Pulses the symbol and value (e.g. a timer that just finished).
-    var isAlerting: Bool = false
     /// Replaces the left-wing symbol when set (album artwork).
     var artwork: NSImage? = nil
 
@@ -61,14 +53,11 @@ struct IslandCompactActivity: Equatable {
             return IslandCompactActivity.equalizerWidth
         case .symbol:
             return IslandCompactActivity.symbolWidth
-        case .level:
-            return IslandCompactActivity.levelWidth
         }
     }
 
     static let symbolWidth: CGFloat = 16
     static let equalizerWidth: CGFloat = 18
-    static let levelWidth: CGFloat = 34
 }
 
 enum IslandActivityResolver {
@@ -137,8 +126,7 @@ enum IslandActivityResolver {
                 kind: .timer,
                 symbolName: "bell.fill",
                 tint: IslandActivityPalette.timer,
-                content: .text(finishedLabel),
-                isAlerting: true
+                content: .text(finishedLabel)
             )
         }
     }
@@ -149,8 +137,6 @@ enum IslandActivityPalette {
     static let timer = Color(red: 1.0, green: 0.62, blue: 0.04)
     /// Level bars and accents for now playing.
     static let music = Color(red: 1.0, green: 0.36, blue: 0.45)
-    static let charging = Color(red: 0.30, green: 0.85, blue: 0.39)
-    static let lowBattery = Color(red: 1.0, green: 0.27, blue: 0.23)
-    static let bluetooth = Color(red: 0.35, green: 0.68, blue: 1.0)
     static let calendar = Color(red: 1.0, green: 0.42, blue: 0.38)
+    static let notice = Color.white
 }

@@ -21,7 +21,6 @@ struct IslandActivityResolverTests {
         )
         #expect(activity?.kind == .timer)
         #expect(activity?.content == .countdown(running))
-        #expect(activity?.isAlerting == false)
     }
 
     @Test
@@ -33,15 +32,16 @@ struct IslandActivityResolverTests {
     }
 
     @Test
-    func finishedTimerAlerts() {
+    func finishedTimerShowsDoneWithoutRepeatingAlert() {
         let finished = running.finishedIfDue(at: Date().addingTimeInterval(301))
         let activity = IslandActivityResolver.closedActivity(
             timer: finished,
             timerEnabled: true,
             finishedLabel: "Done"
         )
+        #expect(activity?.kind == .timer)
+        #expect(activity?.symbolName == "bell.fill")
         #expect(activity?.content == .text("Done"))
-        #expect(activity?.isAlerting == true)
     }
 
     @Test
@@ -77,8 +77,8 @@ struct ActivityPriorityTests {
     private let playing = NowPlayingInfo(
         source: .music, title: "Song", isPlaying: true, elapsedSampledAt: Date()
     )
-    private let volume = IslandCompactActivity(
-        kind: .volume, symbolName: "speaker.wave.2.fill", tint: V6Palette.paper, content: .level(0.5)
+    private let notice = IslandCompactActivity(
+        kind: .notice, symbolName: "checkmark.circle.fill", tint: IslandActivityPalette.notice, content: .text("Saved")
     )
 
     @Test
@@ -117,9 +117,9 @@ struct ActivityPriorityTests {
         let timer = CountdownTimerState.started(duration: 60, at: Date())
         let withTimer = IslandActivityResolver.closedActivity(
             timer: timer, timerEnabled: true, finishedLabel: "Done",
-            transient: volume
+            transient: notice
         )
-        #expect(withTimer?.kind == .volume)
+        #expect(withTimer?.kind == .notice)
     }
 
     @Test
@@ -142,10 +142,30 @@ struct ActivityPriorityTests {
 
     @Test
     @MainActor
-    func transientCenterShowsAndDismisses() {
+    func transientCenterShowsMergesClampsAndAutoDismisses() async throws {
+        #expect(IslandTransientActivityCenter.defaultDuration <= 2.0)
+        #expect(IslandTransientActivityCenter.clampedDuration(5.0) == IslandTransientActivityCenter.maximumDuration)
+        #expect(IslandTransientActivityCenter.clampedDuration(0.01) == 0.1)
+
         let center = IslandTransientActivityCenter()
-        center.show(volume)
-        #expect(center.current?.kind == .volume)
+        center.show(notice, duration: 0.2)
+        #expect(center.current?.kind == .notice)
+
+        // Rapid second trigger merges and replaces the current notice.
+        let updated = IslandCompactActivity(
+            kind: .notice, symbolName: "checkmark.circle.fill", tint: IslandActivityPalette.notice, content: .text("Updated")
+        )
+        center.show(updated, duration: 0.1)
+        #expect(center.current == updated)
+
+        // Wait with generous headroom for parallel test load.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(1))
+        while center.current != nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(center.current == nil)
+
+        center.show(notice, duration: 1.5)
         center.dismiss()
         #expect(center.current == nil)
     }

@@ -3,6 +3,7 @@
 // NotchHostingView, NotchEventMonitors; scroller workarounds left out) — GPL-3.0, see LICENSE.
 
 import AppKit
+import Quartz
 import SwiftUI
 
 // MARK: - NotchPanel
@@ -27,6 +28,26 @@ final class NotchPanel: NSPanel {
             }
         }
         super.sendEvent(event)
+    }
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        MainActor.assumeIsolated {
+            notchController?.state.quickLook.items.isEmpty == false
+        }
+    }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        guard let panel else { return }
+        MainActor.assumeIsolated {
+            notchController?.state.quickLook.beginControl(of: panel)
+        }
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        guard let panel else { return }
+        MainActor.assumeIsolated {
+            notchController?.state.quickLook.endControl(of: panel)
+        }
     }
 }
 

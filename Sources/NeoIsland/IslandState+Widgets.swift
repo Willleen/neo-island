@@ -40,12 +40,37 @@ extension IslandState {
         notchClose()
     }
 
+    func airDropPayload(_ payload: ShelfDropPayload) {
+        var urls = payload.fileURLs
+        if !payload.imageDatas.isEmpty {
+            let staged = shelf.addStagedImages(payload.imageDatas)
+            urls.append(contentsOf: staged.map(\.url))
+        }
+        airDropFiles(urls)
+    }
+
     func shelveDroppedFiles(_ urls: [URL]) {
+        shelveDroppedPayload(ShelfDropPayload(fileURLs: urls))
+    }
+
+    func shelveDroppedPayload(_ payload: ShelfDropPayload) {
         isFileDragActive = false
-        guard !urls.isEmpty else { return }
-        shelf.add(urls)
+        guard !payload.isEmpty else { return }
+        shelf.add(payload: payload)
+        shelfTab = .files
         pagePreview = nil
         page = .widgets
+    }
+
+    var showsShelfArea: Bool {
+        shelf.isEnabled || clipboard.isEnabled
+    }
+
+    var activeShelfTab: ShelfTab {
+        if shelf.isEnabled && clipboard.isEnabled {
+            return shelfTab
+        }
+        return clipboard.isEnabled ? .clipboard : .files
     }
 
     // MARK: - Calendar and timer
@@ -72,9 +97,9 @@ extension IslandState {
         countdown.isEnabled && countdown.state != nil
     }
 
-    /// The Clock app plays its own alarm, so only pop the island.
+    /// The Clock app plays its own alarm and banner, so do not pop or open
+    /// the island on finish; the brief "Done" indicator clears on its own.
     func handleCountdownFinished() {
-        guard !fullscreenHiding.hidesIsland else { return }
-        notchPop()
+        // Intentionally passive to avoid duplicating Clock's system alert.
     }
 }

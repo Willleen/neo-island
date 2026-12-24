@@ -92,7 +92,7 @@ struct V6ClosedPill: View {
     private var activityKey: AnyHashable {
         AnyHashable([
             AnyHashable(activity?.kind.rawValue ?? ""),
-            AnyHashable(activity?.isAlerting ?? false),
+            AnyHashable(activity?.symbolName ?? ""),
         ])
     }
 

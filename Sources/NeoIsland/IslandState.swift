@@ -42,9 +42,6 @@ final class IslandState {
     var screenLayout = IslandScreenLayout()
     var notchOpenReason: NotchOpenReason?
 
-    var title = "Neo Island"
-    var subtitle = "Ready to build"
-
     /// Pointer is over the closed island's hit area (drives the hover glow).
     var isPointerOverNotch = false
     /// The island is being pressed (mouse down on it, not yet released).
@@ -82,6 +79,12 @@ final class IslandState {
     let calendar: CalendarActivityController
     /// Files parked on the widgets page.
     let shelf: ShelfStore
+    /// Opt-in local clipboard history shown alongside the shelf.
+    let clipboard: ClipboardHistoryStore
+    /// Native Quick Look panel for shelf files, screenshots, and media.
+    let quickLook = ShelfQuickLookController()
+    /// Selected strip when both file shelf and clipboard history are enabled.
+    var shelfTab: ShelfTab = .files
     /// Files are being dragged onto the island: the opened island shows
     /// the AirDrop / shelf drop targets instead of its page.
     var isFileDragActive = false
@@ -110,7 +113,8 @@ final class IslandState {
         nowPlaying: NowPlayingController = NowPlayingController(),
         countdown: CountdownTimerController = CountdownTimerController(),
         calendar: CalendarActivityController = CalendarActivityController(),
-        shelf: ShelfStore = ShelfStore()
+        shelf: ShelfStore = ShelfStore(),
+        clipboard: ClipboardHistoryStore = ClipboardHistoryStore()
     ) {
         self.preferences = preferences
         self.fullscreenHiding = fullscreenHiding
@@ -118,6 +122,7 @@ final class IslandState {
         self.countdown = countdown
         self.calendar = calendar
         self.shelf = shelf
+        self.clipboard = clipboard
         countdown.onFinish = { [weak self] in
             self?.handleCountdownFinished()
         }

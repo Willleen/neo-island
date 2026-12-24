@@ -25,7 +25,17 @@ func makeIslandState(
     defaults: UserDefaults = isolatedDefaults(),
     fullscreen: FakeFullscreen = FakeFullscreen()
 ) -> IslandState {
-    IslandState(
+    let clipboardDir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("NeoIslandTests-Clipboard-\(UUID().uuidString)", isDirectory: true)
+    let clipboard = ClipboardHistoryStore(
+        defaults: defaults,
+        storageDirectory: clipboardDir,
+        readSnapshot: { ClipboardSnapshot(changeCount: 0, typeNames: [], fileURLs: [], imageData: nil, text: nil) },
+        writeToPasteboard: { _, _ in 1 }
+    )
+    let shelfStagingDir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("NeoIslandTests-Screenshots-\(UUID().uuidString)", isDirectory: true)
+    return IslandState(
         preferences: IslandPreferences(defaults: defaults),
         fullscreenHiding: FullscreenHidingController(defaults: defaults) { _ in
             MainActor.assumeIsolated { fullscreen.isFullscreen }
@@ -33,6 +43,7 @@ func makeIslandState(
         nowPlaying: NowPlayingController(defaults: defaults),
         countdown: CountdownTimerController(defaults: defaults),
         calendar: CalendarActivityController(defaults: defaults),
-        shelf: ShelfStore(defaults: defaults)
+        shelf: ShelfStore(defaults: defaults, stagingDirectory: shelfStagingDir),
+        clipboard: clipboard
     )
 }

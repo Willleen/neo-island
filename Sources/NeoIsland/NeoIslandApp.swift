@@ -42,6 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var panelController = IslandPanelController(state: state)
 
     func applicationWillTerminate(_ notification: Notification) {
+        state.quickLook.closeIfVisible()
+        state.clipboard.stop()
         panelController.removePanel()
     }
 
@@ -51,6 +53,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state.nowPlaying.start()
         state.countdown.start()
         state.calendar.start()
-        state.performBootAnimation()
+        state.clipboard.start()
     }
 }

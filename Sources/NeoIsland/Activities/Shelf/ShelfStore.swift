@@ -1,24 +1,15 @@
-// Copied verbatim from open-island (https://github.com/Willleen/open-island),
+// Adapted from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Activities/ShelfActivity.swift — GPL-3.0, see LICENSE.
 
 import AppKit
 import Foundation
 import Observation
 
-/// A file parked on the island's shelf.
-struct ShelfItem: Equatable, Codable, Sendable, Identifiable {
-    var id: UUID
-    var path: String
-    var addedAt: Date
-    var bookmark: Data? = nil
-
-    var url: URL { URL(fileURLWithPath: path) }
-    var displayName: String { url.lastPathComponent }
-}
-
-/// Temporary file shelf ("文件暂存架"): drop files on the opened island,
-/// drag them out later or send them with AirDrop. Only file references are stored;
-/// files stay where they are. Inspired by boring.notch's shelf (GPL-3.0).
+/// Temporary file and screenshot shelf ("文件暂存架"): drop files or
+/// screenshots on the opened island, preview with Quick Look, drag them out
+/// directly to target apps, or send them with AirDrop. Regular files stay
+/// where they are; only ephemeral/in-memory dropped screenshots are staged as
+/// managed local PNGs and cleaned up on removal.
 @MainActor
 @Observable
 final class ShelfStore {
@@ -38,9 +29,25 @@ final class ShelfStore {
 
     @ObservationIgnored
     private let defaults: UserDefaults
+    @ObservationIgnored
+    private let stagingDirectory: URL
+    @ObservationIgnored
+    private var thumbnailCache: [UUID: NSImage] = [:]
 
-    init(defaults: UserDefaults = .standard) {
+    static var defaultStagingDirectory: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return base
+            .appendingPathComponent("NeoIsland", isDirectory: true)
+            .appendingPathComponent("StagedScreenshots", isDirectory: true)
+    }
+
+    init(
+        defaults: UserDefaults = .standard,
+        stagingDirectory: URL = ShelfStore.defaultStagingDirectory
+    ) {
         self.defaults = defaults
+        self.stagingDirectory = stagingDirectory
         defaults.register(defaults: [Self.enabledDefaultsKey: false])
         self.isEnabled = defaults.bool(forKey: Self.enabledDefaultsKey)
         if let data = defaults.data(forKey: Self.itemsDefaultsKey),
@@ -54,24 +61,80 @@ final class ShelfStore {
         refreshAvailability()
         var next = items
         for url in urls where url.isFileURL {
+            if Self.isEphemeralScreenshotURL(url), let data = try? Data(contentsOf: url) {
+                if let staged = stageImageEntry(data, now: now) {
+                    next.append(staged)
+                }
+                continue
+            }
             let standardizedURL = url.standardizedFileURL
             let resolvedPath = standardizedURL.resolvingSymlinksInPath().path
-            next.removeAll { $0.url.resolvingSymlinksInPath().path == resolvedPath }
-            next.append(ShelfItem(id: UUID(), path: standardizedURL.path, addedAt: now,
-                                  bookmark: try? standardizedURL.bookmarkData()))
+            next.removeAll { existing in
+                let matches = existing.url.resolvingSymlinksInPath().path == resolvedPath
+                if matches { thumbnailCache.removeValue(forKey: existing.id) }
+                return matches
+            }
+            next.append(ShelfItem(
+                id: UUID(),
+                path: standardizedURL.path,
+                addedAt: now,
+                bookmark: try? standardizedURL.bookmarkData(),
+                isManagedCopy: false
+            ))
         }
-        if next.count > Self.maximumItems {
-            next.removeFirst(next.count - Self.maximumItems)
+        trimAndApply(next)
+    }
+
+    /// Stages dropped in-memory screenshots/images as local PNG files so they
+    /// survive thumbnail dismissal, support Quick Look, and drag natively to
+    /// any target application.
+    @discardableResult
+    func addStagedImages(_ imageDatas: [Data], now: Date = Date()) -> [ShelfItem] {
+        guard !imageDatas.isEmpty else { return [] }
+        refreshAvailability()
+        var next = items
+        var added: [ShelfItem] = []
+        for data in imageDatas {
+            if let entry = stageImageEntry(data, now: now) {
+                next.append(entry)
+                added.append(entry)
+            }
         }
-        setItems(next)
+        trimAndApply(next)
+        return added
+    }
+
+    func add(payload: ShelfDropPayload, now: Date = Date()) {
+        if !payload.fileURLs.isEmpty {
+            add(payload.fileURLs, now: now)
+        }
+        if !payload.imageDatas.isEmpty {
+            addStagedImages(payload.imageDatas, now: now)
+        }
     }
 
     func remove(_ item: ShelfItem) {
+        deleteManagedFileIfNeeded(item)
+        thumbnailCache.removeValue(forKey: item.id)
         setItems(items.filter { $0.id != item.id })
     }
 
     func removeAll() {
+        for item in items {
+            deleteManagedFileIfNeeded(item)
+        }
+        thumbnailCache.removeAll()
         setItems([])
+    }
+
+    func thumbnail(for item: ShelfItem) -> NSImage? {
+        guard item.isImage, !unavailable.contains(item.id) else { return nil }
+        if let cached = thumbnailCache[item.id] { return cached }
+        guard let image = ShelfImageUtility.thumbnail(at: item.url, maxPixelSize: 96) else {
+            return nil
+        }
+        thumbnailCache[item.id] = image
+        return image
     }
 
     /// Resolve bookmarks without mounting offline volumes or prompting. Older
@@ -88,6 +151,7 @@ final class ShelfStore {
             let url = resolved ?? item.url
             guard FileManager.default.fileExists(atPath: url.path) else {
                 missing.insert(item.id)
+                thumbnailCache.removeValue(forKey: item.id)
                 return entry
             }
             entry.path = url.path
@@ -116,6 +180,64 @@ final class ShelfStore {
     func reveal(_ item: ShelfItem) {
         let urls = availableURLs(for: [item])
         if !urls.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(urls) }
+    }
+
+    // MARK: - Staging helpers
+
+    /// Detects macOS's transient screencapture temp directory where floating
+    /// thumbnails live briefly before disappearing.
+    nonisolated static func isEphemeralScreenshotURL(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.path.lowercased()
+        return path.contains("com.apple.screencaptureui") || path.contains("/screencaptureui/")
+    }
+
+    private func stageImageEntry(_ rawData: Data, now: Date) -> ShelfItem? {
+        guard let encoded = ShelfImageUtility.encodePNG(from: rawData) else { return nil }
+        do {
+            try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
+            let destination = uniqueStagingURL(for: now)
+            try encoded.pngData.write(to: destination, options: .atomic)
+            return ShelfItem(
+                id: UUID(),
+                path: destination.path,
+                addedAt: now,
+                bookmark: try? destination.bookmarkData(),
+                isManagedCopy: true
+            )
+        } catch {
+            return nil
+        }
+    }
+
+    private func uniqueStagingURL(for date: Date) -> URL {
+        var suffix = 0
+        while true {
+            let candidate = stagingDirectory.appendingPathComponent(
+                ShelfImageUtility.screenshotFilename(at: date, suffix: suffix)
+            )
+            if !FileManager.default.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+            suffix += 1
+        }
+    }
+
+    private func trimAndApply(_ next: [ShelfItem]) {
+        var trimmed = next
+        if trimmed.count > Self.maximumItems {
+            let overflow = trimmed.count - Self.maximumItems
+            for evicted in trimmed.prefix(overflow) {
+                deleteManagedFileIfNeeded(evicted)
+                thumbnailCache.removeValue(forKey: evicted.id)
+            }
+            trimmed.removeFirst(overflow)
+        }
+        setItems(trimmed)
+    }
+
+    private func deleteManagedFileIfNeeded(_ item: ShelfItem) {
+        guard item.isManagedCopy else { return }
+        try? FileManager.default.removeItem(at: item.url)
     }
 
     private func setItems(_ next: [ShelfItem]) {

@@ -67,18 +67,48 @@ final class CalendarActivityController {
     @ObservationIgnored
     private let store = EKEventStore()
     @ObservationIgnored
+    private let eventProvider: ((Date, Date) -> [CalendarEventSummary])?
+    @ObservationIgnored
     private var refreshTask: Task<Void, Never>?
     @ObservationIgnored
     private var changeObserver: NSObjectProtocol?
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        eventProvider: ((Date, Date) -> [CalendarEventSummary])? = nil
+    ) {
         self.defaults = defaults
+        self.eventProvider = eventProvider
         defaults.register(defaults: [Self.enabledDefaultsKey: false])
         self.isEnabled = defaults.bool(forKey: Self.enabledDefaultsKey)
     }
 
+    /// Normalizes a raw event batch: drops ended events, orders
+    /// deterministically across concurrent or back-to-back meetings, and
+    /// caps the list for the tile.
+    nonisolated static func normalizeUpcoming(
+        _ raw: [CalendarEventSummary],
+        at now: Date,
+        limit: Int = 5
+    ) -> [CalendarEventSummary] {
+        Array(
+            raw
+                .filter { $0.end > now }
+                .sorted { lhs, rhs in
+                    if lhs.start != rhs.start { return lhs.start < rhs.start }
+                    if lhs.end != rhs.end { return lhs.end < rhs.end }
+                    return lhs.id < rhs.id
+                }
+                .prefix(limit)
+        )
+    }
+
     func start() {
         guard isEnabled, refreshTask == nil else { return }
+        if eventProvider != nil {
+            handleAccess(granted: true)
+            return
+        }
         store.requestFullAccessToEvents { [weak self] granted, _ in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -102,13 +132,15 @@ final class CalendarActivityController {
         access = granted ? .granted : .denied
         guard granted, isEnabled, refreshTask == nil else { return }
 
-        changeObserver = NotificationCenter.default.addObserver(
-            forName: .EKEventStoreChanged,
-            object: store,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.refresh()
+        if eventProvider == nil {
+            changeObserver = NotificationCenter.default.addObserver(
+                forName: .EKEventStoreChanged,
+                object: store,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.refresh()
+                }
             }
         }
         refreshTask = Task { [weak self] in
@@ -165,30 +197,37 @@ final class CalendarActivityController {
 
     private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
 
-    func refresh() {
+    func refresh(at now: Date = Date()) {
         guard access == .granted else { return }
-        let now = Date()
-        let predicate = store.predicateForEvents(
-            withStart: now,
-            end: now.addingTimeInterval(Self.lookahead),
-            calendars: nil
-        )
-        let events = store.events(matching: predicate)
-            .filter { !$0.isAllDay && $0.status != .canceled }
-            .sorted { $0.startDate < $1.startDate }
-            .prefix(5)
-            .map { event in
-                CalendarEventSummary(
-                    id: event.eventIdentifier ?? UUID().uuidString,
-                    title: event.title ?? "",
-                    start: event.startDate,
-                    end: event.endDate,
-                    meetingURL: Self.meetingURL(in: event),
-                    calendarID: event.calendar?.calendarIdentifier,
-                    externalID: event.calendarItemExternalIdentifier
-                )
-            }
-        let next = Array(events)
+        let end = now.addingTimeInterval(Self.lookahead)
+        let raw: [CalendarEventSummary]
+        if let eventProvider {
+            raw = eventProvider(now, end)
+        } else {
+            let predicate = store.predicateForEvents(
+                withStart: now,
+                end: end,
+                calendars: nil
+            )
+            raw = store.events(matching: predicate)
+                .filter { !$0.isAllDay && $0.status != .canceled && $0.endDate > now }
+                .map { event in
+                    CalendarEventSummary(
+                        id: event.eventIdentifier ?? UUID().uuidString,
+                        title: event.title ?? "",
+                        start: event.startDate,
+                        end: event.endDate,
+                        meetingURL: Self.meetingURL(in: event),
+                        calendarID: event.calendar?.calendarIdentifier,
+                        externalID: event.calendarItemExternalIdentifier
+                    )
+                }
+        }
+        applyEvents(raw, at: now)
+    }
+
+    func applyEvents(_ raw: [CalendarEventSummary], at now: Date = Date()) {
+        let next = Self.normalizeUpcoming(raw, at: now)
         if next != upcoming {
             upcoming = next
         }

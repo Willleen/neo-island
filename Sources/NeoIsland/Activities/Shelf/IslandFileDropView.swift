@@ -1,15 +1,13 @@
-// Ported from open-island (https://github.com/Willleen/open-island),
+// Adapted from open-island (https://github.com/Willleen/open-island),
 // Sources/OpenIslandApp/Views/IslandActivityViews.swift (IslandFileDropView,
-// IslandDropTarget, DropURLCollector; localized strings inlined in English)
-// — GPL-3.0, see LICENSE.
+// IslandDropTarget) — GPL-3.0, see LICENSE.
 
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Shown while files are dragged onto the island: drop on AirDrop to pick
-/// a nearby device in the system AirDrop picker, or on the shelf to park
-/// the files on the island.
+/// Shown while files or screenshots are dragged onto the island: drop on
+/// AirDrop to pick a nearby device, or on the shelf to park and preview them.
 struct IslandFileDropView: View {
     var state: IslandState
     var sideInset: CGFloat
@@ -21,17 +19,17 @@ struct IslandFileDropView: View {
                 title: "AirDrop",
                 subtitle: "Drop, then pick a device",
                 tint: Color(red: 0.2, green: 0.6, blue: 1)
-            ) { urls in
-                state.airDropFiles(urls)
+            ) { payload in
+                state.airDropPayload(payload)
             }
             if state.shelf.isEnabled {
                 IslandDropTarget(
                     symbol: "tray.and.arrow.down.fill",
                     title: "Shelf",
-                    subtitle: "Keep it on the island",
+                    subtitle: "Keep files & screenshots",
                     tint: .white
-                ) { urls in
-                    state.shelveDroppedFiles(urls)
+                ) { payload in
+                    state.shelveDroppedPayload(payload)
                 }
             }
         }
@@ -47,7 +45,7 @@ private struct IslandDropTarget: View {
     let title: String
     let subtitle: String
     let tint: Color
-    let onDropURLs: @MainActor @Sendable ([URL]) -> Void
+    let onDropPayload: @MainActor @Sendable (ShelfDropPayload) -> Void
     @State private var isTargeted = false
 
     var body: some View {
@@ -78,46 +76,12 @@ private struct IslandDropTarget: View {
         )
         .scaleEffect(isTargeted ? 1.04 : 1)
         .animation(.spring(duration: 0.3, bounce: 0.45), value: isTargeted)
-        .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in
-            loadURLs(from: providers)
+        .onDrop(of: ShelfDropLoader.acceptedTypes, isTargeted: $isTargeted) { providers in
+            let handler = onDropPayload
+            ShelfDropLoader.load(from: providers) { payload in
+                handler(payload)
+            }
             return true
         }
-    }
-
-    private func loadURLs(from providers: [NSItemProvider]) {
-        let group = DispatchGroup()
-        let collected = DropURLCollector()
-        let handler = onDropURLs
-        for provider in providers {
-            group.enter()
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                if let url { collected.append(url) }
-                group.leave()
-            }
-        }
-        group.notify(queue: .main) {
-            let urls = collected.urls
-            MainActor.assumeIsolated {
-                handler(urls)
-            }
-        }
-    }
-}
-
-/// Thread-safe bag for URLs loaded on provider callback queues.
-private final class DropURLCollector: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: [URL] = []
-
-    func append(_ url: URL) {
-        lock.lock()
-        storage.append(url)
-        lock.unlock()
-    }
-
-    var urls: [URL] {
-        lock.lock()
-        defer { lock.unlock() }
-        return storage
     }
 }

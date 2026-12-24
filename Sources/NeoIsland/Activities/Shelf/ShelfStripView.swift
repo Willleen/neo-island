@@ -10,6 +10,7 @@ import SwiftUI
 /// it, drag them back out, or send them all with AirDrop.
 struct ShelfStrip: View {
     var store: ShelfStore
+    var quickLook: ShelfQuickLookController
     @State private var isTargeted = false
 
     var body: some View {
@@ -18,7 +19,7 @@ struct ShelfStrip: View {
                 Image(systemName: "tray.and.arrow.down")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.55))
-                Text("Drop files here to keep them handy")
+                Text("Drop files or screenshots here")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.5))
                     .lineLimit(1)
@@ -27,7 +28,7 @@ struct ShelfStrip: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
                         ForEach(store.items) { item in
-                            ShelfItemView(item: item, store: store)
+                            ShelfItemView(item: item, store: store, quickLook: quickLook)
                         }
                     }
                 }
@@ -39,6 +40,7 @@ struct ShelfStrip: View {
                 .disabled(!store.unavailable.isEmpty)
                 shelfButton("trash", label: "Clear shelf") {
                     store.removeAll()
+                    quickLook.closeIfVisible()
                 }
             }
         }
@@ -61,16 +63,9 @@ struct ShelfStrip: View {
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
             }
         }
-        .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in
-            for provider in providers {
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    guard let url else { return }
-                    DispatchQueue.main.async {
-                        MainActor.assumeIsolated {
-                            store.add([url])
-                        }
-                    }
-                }
+        .onDrop(of: ShelfDropLoader.acceptedTypes, isTargeted: $isTargeted) { providers in
+            ShelfDropLoader.load(from: providers) { payload in
+                store.add(payload: payload)
             }
             return true
         }
@@ -93,13 +88,12 @@ struct ShelfStrip: View {
 private struct ShelfItemView: View {
     let item: ShelfItem
     var store: ShelfStore
+    var quickLook: ShelfQuickLookController
 
     var body: some View {
         let missing = store.unavailable.contains(item.id)
         VStack(spacing: 1) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: item.path))
-                .resizable()
-                .frame(width: 28, height: 28)
+            itemPreview
             Text(item.displayName)
                 .font(.system(size: 8.5))
                 .foregroundStyle(.white.opacity(0.7))
@@ -108,19 +102,53 @@ private struct ShelfItemView: View {
                 .frame(width: 46)
         }
         .contentShape(Rectangle())
+        .onTapGesture {
+            guard !missing else { return }
+            let urls = store.availableURLs(for: store.items)
+            guard let target = store.availableURLs(for: [item]).first else { return }
+            quickLook.preview(target: target, in: urls, toggleIfSame: true)
+        }
         .onDrag {
             guard let url = store.availableURLs(for: [item]).first else { return NSItemProvider() }
             return NSItemProvider(object: url as NSURL)
         }
         .contextMenu {
+            Button("Quick Look") {
+                let urls = store.availableURLs(for: store.items)
+                guard let target = store.availableURLs(for: [item]).first else { return }
+                quickLook.preview(target: target, in: urls, toggleIfSame: false)
+            }
+            .disabled(missing)
             Button("Show in Finder") { store.reveal(item) }.disabled(missing)
             Button("AirDrop") { store.airDrop([item]) }.disabled(missing)
-            Button("Remove") { store.remove(item) }
+            Button("Remove") {
+                store.remove(item)
+                quickLook.updateItems(store.availableURLs(for: store.items))
+            }
         }
         .overlay(alignment: .topTrailing) {
             if missing { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange) }
         }
         .help(missing ? "Unavailable" + " · " + item.path : item.path)
         .accessibilityValue(missing ? "Unavailable" : "")
+    }
+
+    @ViewBuilder
+    private var itemPreview: some View {
+        if let thumbnail = store.thumbnail(for: item) {
+            Image(nsImage: thumbnail)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 34, height: 28)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75)
+                )
+        } else {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: item.path))
+                .resizable()
+                .frame(width: 28, height: 28)
+        }
     }
 }

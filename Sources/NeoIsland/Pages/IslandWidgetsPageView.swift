@@ -5,8 +5,8 @@
 
 import SwiftUI
 
-/// Left page: small widgets (next event) as a tile, and the file shelf as
-/// a strip below it.
+/// Left page: small widgets (next event) as a tile, and the shelf area
+/// (files/screenshots and optional local clipboard history) below it.
 struct IslandWidgetsPageView: View {
     var state: IslandState
     var headerHeight: CGFloat
@@ -19,18 +19,58 @@ struct IslandWidgetsPageView: View {
                 }
                 .frame(height: IslandPageLayout.tileHeight)
             }
-            if state.shelf.isEnabled {
-                ShelfStrip(store: state.shelf)
-                    .frame(height: IslandPageLayout.shelfHeight)
+            if state.showsShelfArea {
+                HStack(spacing: 6) {
+                    if state.shelf.isEnabled && state.clipboard.isEnabled {
+                        shelfTabSwitcher
+                    }
+                    switch state.activeShelfTab {
+                    case .files:
+                        ShelfStrip(store: state.shelf, quickLook: state.quickLook)
+                    case .clipboard:
+                        ClipboardStripView(store: state.clipboard, quickLook: state.quickLook)
+                    }
+                }
+                .frame(height: IslandPageLayout.shelfHeight)
             }
-            if !state.showsCalendarCard && !state.shelf.isEnabled {
-                IslandPageEmptyText(symbol: "square.grid.2x2", text: "Turn on calendar or the file shelf in Settings")
-                    .frame(height: IslandPageLayout.emptyHeight)
+            if !state.showsCalendarCard && !state.showsShelfArea {
+                IslandPageEmptyText(
+                    symbol: "square.grid.2x2",
+                    text: "Turn on calendar, file shelf, or clipboard in Settings"
+                )
+                .frame(height: IslandPageLayout.emptyHeight)
             }
         }
         .padding(.horizontal, IslandPageLayout.sideInset)
         .padding(.top, headerHeight + IslandPageLayout.topPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var shelfTabSwitcher: some View {
+        VStack(spacing: 4) {
+            tabButton(.files, symbol: "tray.fill", label: "Files")
+            tabButton(.clipboard, symbol: "doc.on.clipboard.fill", label: "Clipboard")
+        }
+        .frame(width: 24)
+    }
+
+    private func tabButton(_ tab: ShelfTab, symbol: String, label: String) -> some View {
+        let selected = state.activeShelfTab == tab
+        return Button {
+            state.shelfTab = tab
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(selected ? 0.95 : 0.45))
+                .frame(width: 24, height: 24)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color.white.opacity(selected ? 0.16 : 0.05))
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .help(label)
     }
 }
 

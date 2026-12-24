@@ -46,11 +46,11 @@ extension IslandState {
         pagePreview = nil
         let kind = islandClosedActivity()?.kind
         openedOnTimer = kind == .timer && showsTimerCard
-        if kind == .calendar || kind == .battery {
+        if kind == .calendar {
             page = .widgets
         } else if hasMainActivity {
             page = .activity
-        } else if showsCalendarCard || shelf.isEnabled {
+        } else if showsCalendarCard || showsShelfArea {
             page = .widgets
         } else {
             // No sessions page here: the empty activity page.
